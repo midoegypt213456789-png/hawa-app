@@ -7405,7 +7405,7 @@ async function loadBookings(){
     }
 
     // Stats للفترة المختارة (أو اليوم لو مفيش فترة)
-    let statsUrl=`${SB}/rest/v1/bookings?select=status,count`;
+    let statsUrl=`${SB}/rest/v1/bookings?select=id,seq_number,client_id,permit_number,status,count`;
     if(dateFrom)statsUrl+=`&loading_date=gte.${dateFrom}`;
     if(dateTo)statsUrl+=`&loading_date=lte.${dateTo}`;
     if(!dateFrom && !dateTo){
@@ -7423,41 +7423,24 @@ async function loadBookings(){
       // 🗺️ إحصائيات على حجوزات عملاءه بس (محسوبة محلياً)
       let src = Array.isArray(allBookingsData)?allBookingsData:[];
       if(!dateFrom && !dateTo){ const t=fmtDate(new Date()); src=src.filter(b=>b.loading_date===t); }
-      allD = src.map(b=>({status:b.status, count:b.count||0}));
+      allD = src;
     }else{
       const allR=await fetch(statsUrl,{headers:HDR});
       allD=await allR.json();
     }
-    const pending=allD.filter(b=>b.status==='قيد الانتظار').length;
-    const done=allD.filter(b=>b.status==='تم التنفيذ').length;
-    const noshow=allD.filter(b=>b.status==='no-show').length;
-    const total=allD.reduce((s,b)=>s+(b.count||0),0);
-    const bkSt=(document.getElementById('bk-status')||{}).value||'';
-    const bkCard=(cls,val,label,fkey)=>{
-      const active = fkey!==null && bkSt===fkey && fkey!=='';
-      const clickable = fkey!==null;
-      return `<div class="stat-c ${cls}" style="${clickable?'cursor:pointer;user-select:none;':''}${active?'border-color:var(--gold);box-shadow:0 0 0 1px var(--gold);background:rgba(201,168,76,0.06);':''}" ${clickable?`title="دبل كليك للفلترة" ondblclick="bkCardFilter('${fkey}')"`:''}>
-        <div class="sv">${val}</div><div class="sl">${label}${active?' 👁️':''}</div></div>`;
-    };
-    document.getElementById('bk-stats').innerHTML=
-      bkCard('gold', allD.length, 'إجمالي الحجوزات', '') +
-      bkCard('blue', pending, 'قيد الانتظار', 'قيد الانتظار') +
-      bkCard('green', done, 'تم التنفيذ', 'تم التنفيذ') +
-      bkCard('red', noshow, 'no-show', 'no-show') +
-      bkCard('gold', total, 'إجمالي العربيات', null);
+    bkStatsRows = Array.isArray(allD) ? allD : [];
 
-    if(!allBookingsData.length){document.getElementById('bk-table').innerHTML='<div class="empty-txt">لا توجد حجوزات</div>';return;}
-
-    // جيب أسماء العملاء
-    const ids=[...new Set(allBookingsData.map(b=>b.client_id).filter(Boolean))];
+    // جيب أسماء العملاء (للجدول والكروت — عشان البحث يشتغل على الاتنين)
+    const ids=[...new Set([...allBookingsData, ...bkStatsRows].map(b=>b.client_id).filter(Boolean))];
     allClientsMap={};
-    if(ids.length){
-      const cr=await fetch(`${SB}/rest/v1/clients?id=in.(${ids.join(',')})&select=id,name,company_code,phone`,{headers:HDR});
+    for(let i=0;i<ids.length;i+=150){
+      const cr=await fetch(`${SB}/rest/v1/clients?id=in.(${ids.slice(i,i+150).join(',')})&select=id,name,company_code,phone`,{headers:HDR});
       const clients=await cr.json();
-      clients.forEach(c=>allClientsMap[c.id]=c);
+      if(Array.isArray(clients)) clients.forEach(c=>allClientsMap[c.id]=c);
     }
 
-    renderBookingsTable(allBookingsData);
+    if(!allBookingsData.length){ bkStatsRender(); document.getElementById('bk-table').innerHTML='<div class="empty-txt">لا توجد حجوزات</div>'; return; }
+    filterBookingsLocal();
   }catch(e){document.getElementById('bk-table').innerHTML='<div class="empty-txt">❌ خطأ في التحميل</div>';}
 }
 
@@ -7703,13 +7686,15 @@ function bkCardFilter(k){
   loadBookings();
 }
 
-function filterBookingsLocal(){
+// 🔎 فلاتر الشاشة المحلية (البحث + العدد) — نفس الدالة للجدول والكروت
+let bkStatsRows=[];
+function bkLocalFilter(rows){
   const clientSearch=(document.getElementById('bk-client').value||'').trim().toLowerCase();
   const countFilter=document.getElementById('bk-count').value;
   const bkField=(document.getElementById('bk-search-field')||{}).value||'all';
   const bkMode=(document.getElementById('bk-search-mode')||{}).value||'contains';
 
-  let data=allBookingsData;
+  let data=Array.isArray(rows)?rows:[];
 
   if(clientSearch){
     data=data.filter(b=>{
@@ -7732,8 +7717,33 @@ function filterBookingsLocal(){
       data=data.filter(b=>(b.count||0)===n);
     }
   }
-
-  renderBookingsTable(data);
+  return data;
+}
+// 🎯 الكروت: نفس فلاتر الجدول كلها (ما عدا الحالة — الكروت نفسها بتقسّم بالحالة)
+function bkStatsRender(){
+  const el=document.getElementById('bk-stats'); if(!el) return;
+  const allD=bkLocalFilter(bkStatsRows);
+  const pending=allD.filter(b=>b.status==='قيد الانتظار').length;
+  const done=allD.filter(b=>b.status==='تم التنفيذ').length;
+  const noshow=allD.filter(b=>b.status==='no-show').length;
+  const total=allD.reduce((s,b)=>s+(b.count||0),0);
+  const bkSt=(document.getElementById('bk-status')||{}).value||'';
+  const bkCard=(cls,val,label,fkey)=>{
+    const active = fkey!==null && bkSt===fkey && fkey!=='';
+    const clickable = fkey!==null;
+    return `<div class="stat-c ${cls}" style="${clickable?'cursor:pointer;user-select:none;':''}${active?'border-color:var(--gold);box-shadow:0 0 0 1px var(--gold);background:rgba(201,168,76,0.06);':''}" ${clickable?`title="دبل كليك للفلترة" ondblclick="bkCardFilter('${fkey}')"`:''}>
+      <div class="sv">${val}</div><div class="sl">${label}${active?' 👁️':''}</div></div>`;
+  };
+  el.innerHTML=
+    bkCard('gold', allD.length, 'إجمالي الحجوزات', '') +
+    bkCard('blue', pending, 'قيد الانتظار', 'قيد الانتظار') +
+    bkCard('green', done, 'تم التنفيذ', 'تم التنفيذ') +
+    bkCard('red', noshow, 'no-show', 'no-show') +
+    bkCard('gold', total, 'إجمالي العربيات', null);
+}
+function filterBookingsLocal(){
+  bkStatsRender();
+  renderBookingsTable(bkLocalFilter(allBookingsData));
 }
 
 // ─── إشعار العميل بإلغاء الحجز (webhook → n8n → Telegram) ───
