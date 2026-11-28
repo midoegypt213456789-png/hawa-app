@@ -7723,23 +7723,24 @@ function bkLocalFilter(rows){
 function bkStatsRender(){
   const el=document.getElementById('bk-stats'); if(!el) return;
   const allD=bkLocalFilter(bkStatsRows);
-  const pending=allD.filter(b=>b.status==='قيد الانتظار').length;
-  const done=allD.filter(b=>b.status==='تم التنفيذ').length;
-  const noshow=allD.filter(b=>b.status==='no-show').length;
-  const total=allD.reduce((s,b)=>s+(b.count||0),0);
+  const by=st=>allD.filter(b=>b.status===st), veh=l=>l.reduce((s,b)=>s+(b.count||0),0);
+  const pend=by('قيد الانتظار'), done=by('تم التنفيذ'), nosh=by('no-show'), canc=by('ملغي');
   const bkSt=(document.getElementById('bk-status')||{}).value||'';
-  const bkCard=(cls,val,label,fkey)=>{
+  // 🚗 إجمالى العربيات ماشى مع فلتر الحالة: محمل بس = عربيات المحمل، ملغى بس = عربيات الملغى، من غير فلتر = الكل
+  const vehRows=bkSt?by(bkSt):allD, vehLbl=bkSt?`عربيات «${({'قيد الانتظار':'قيد الانتظار','تم التنفيذ':'تم التنفيذ','no-show':'no-show','ملغي':'الملغى'})[bkSt]||bkSt}»`:'إجمالي العربيات';
+  const bkCard=(cls,val,label,fkey,sub,color)=>{
     const active = fkey!==null && bkSt===fkey && fkey!=='';
     const clickable = fkey!==null;
     return `<div class="stat-c ${cls}" style="${clickable?'cursor:pointer;user-select:none;':''}${active?'border-color:var(--gold);box-shadow:0 0 0 1px var(--gold);background:rgba(201,168,76,0.06);':''}" ${clickable?`title="دبل كليك للفلترة" ondblclick="bkCardFilter('${fkey}')"`:''}>
-      <div class="sv">${val}</div><div class="sl">${label}${active?' 👁️':''}</div></div>`;
+      <div class="sv"${color?` style="color:${color}"`:''}>${val}</div><div class="sl">${label}${active?' 👁️':''}</div>${sub!=null?`<div class="sl" style="font-size:11px;margin-top:2px">🚗 ${sub} عربية</div>`:''}</div>`;
   };
   el.innerHTML=
-    bkCard('gold', allD.length, 'إجمالي الحجوزات', '') +
-    bkCard('blue', pending, 'قيد الانتظار', 'قيد الانتظار') +
-    bkCard('green', done, 'تم التنفيذ', 'تم التنفيذ') +
-    bkCard('red', noshow, 'no-show', 'no-show') +
-    bkCard('gold', total, 'إجمالي العربيات', null);
+    bkCard('gold', allD.length, 'إجمالي الحجوزات', '', veh(allD)) +
+    bkCard('blue', pend.length, 'قيد الانتظار', 'قيد الانتظار', veh(pend)) +
+    bkCard('green', done.length, 'تم التنفيذ', 'تم التنفيذ', veh(done)) +
+    bkCard('red', nosh.length, 'no-show', 'no-show', veh(nosh)) +
+    bkCard('', canc.length, 'ملغي', 'ملغي', veh(canc), '#B0A8A0') +
+    bkCard('gold', veh(vehRows), vehLbl, null);
 }
 function filterBookingsLocal(){
   bkStatsRender();
