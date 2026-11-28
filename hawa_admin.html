@@ -7405,7 +7405,7 @@ async function loadBookings(){
     }
 
     // Stats للفترة المختارة (أو اليوم لو مفيش فترة)
-    let statsUrl=`${SB}/rest/v1/bookings?select=id,seq_number,client_id,permit_number,status,count`;
+    let statsUrl=`${SB}/rest/v1/bookings?select=id,seq_number,client_id,permit_number,status,count,units,vehicle_type`;
     if(dateFrom)statsUrl+=`&loading_date=gte.${dateFrom}`;
     if(dateTo)statsUrl+=`&loading_date=lte.${dateTo}`;
     if(!dateFrom && !dateTo){
@@ -7719,6 +7719,11 @@ function bkLocalFilter(rows){
   }
   return data;
 }
+// 🏍️ عدد القطع (موتسيكلات / تروسكلات…) — كل نوع باسمه
+function bkUnitsBy(rows){ const by={}; (rows||[]).forEach(b=>{ const u=Number(b.units)||0; if(!u) return; const k=b.vehicle_type||'قطعة'; by[k]=(by[k]||0)+u; }); return Object.entries(by).sort((a,b)=>b[1]-a[1]); }
+function bkUnitsTxt(rows, full){ const e=bkUnitsBy(rows); if(!e.length) return ''; const n=v=>Number(v).toLocaleString('en-US');
+  if(e.length===1) return `${n(e[0][1])} ${e[0][0]}`;
+  return full ? e.map(([k,v])=>`${n(v)} ${k}`).join(' · ') : `${n(e.reduce((s,x)=>s+x[1],0))} قطعة`; }
 // 🎯 الكروت: نفس فلاتر الجدول كلها (ما عدا الحالة — الكروت نفسها بتقسّم بالحالة)
 function bkStatsRender(){
   const el=document.getElementById('bk-stats'); if(!el) return;
@@ -7728,19 +7733,20 @@ function bkStatsRender(){
   const bkSt=(document.getElementById('bk-status')||{}).value||'';
   // 🚗 إجمالى العربيات ماشى مع فلتر الحالة: محمل بس = عربيات المحمل، ملغى بس = عربيات الملغى، من غير فلتر = الكل
   const vehRows=bkSt?by(bkSt):allD, vehLbl=bkSt?`عربيات «${({'قيد الانتظار':'قيد الانتظار','تم التنفيذ':'تم التنفيذ','no-show':'no-show','ملغي':'الملغى'})[bkSt]||bkSt}»`:'إجمالي العربيات';
-  const bkCard=(cls,val,label,fkey,sub,color)=>{
+  const bkCard=(cls,val,label,fkey,sub,color,rows)=>{
+    const ut=rows?bkUnitsTxt(rows,fkey===null):'', utFull=rows?bkUnitsTxt(rows,true):'';
     const active = fkey!==null && bkSt===fkey && fkey!=='';
     const clickable = fkey!==null;
     return `<div class="stat-c ${cls}" style="${clickable?'cursor:pointer;user-select:none;':''}${active?'border-color:var(--gold);box-shadow:0 0 0 1px var(--gold);background:rgba(201,168,76,0.06);':''}" ${clickable?`title="دبل كليك للفلترة" ondblclick="bkCardFilter('${fkey}')"`:''}>
-      <div class="sv"${color?` style="color:${color}"`:''}>${val}</div><div class="sl">${label}${active?' 👁️':''}</div>${sub!=null?`<div class="sl" style="font-size:11px;margin-top:2px">🚗 ${sub} عربية</div>`:''}</div>`;
+      <div class="sv"${color?` style="color:${color}"`:''}>${val}</div><div class="sl">${label}${active?' 👁️':''}</div>${sub!=null?`<div class="sl" style="font-size:11px;margin-top:2px">🚗 ${sub} عربية</div>`:''}${ut?`<div class="sl" style="font-size:11px;margin-top:2px;color:var(--gold-light)" title="${utFull}">🏍️ ${ut}</div>`:''}</div>`;
   };
   el.innerHTML=
-    bkCard('gold', allD.length, 'إجمالي الحجوزات', '', veh(allD)) +
-    bkCard('blue', pend.length, 'قيد الانتظار', 'قيد الانتظار', veh(pend)) +
-    bkCard('green', done.length, 'تم التنفيذ', 'تم التنفيذ', veh(done)) +
-    bkCard('red', nosh.length, 'no-show', 'no-show', veh(nosh)) +
-    bkCard('', canc.length, 'ملغي', 'ملغي', veh(canc), '#B0A8A0') +
-    bkCard('gold', veh(vehRows), vehLbl, null);
+    bkCard('gold', allD.length, 'إجمالي الحجوزات', '', veh(allD), null, allD) +
+    bkCard('blue', pend.length, 'قيد الانتظار', 'قيد الانتظار', veh(pend), null, pend) +
+    bkCard('green', done.length, 'تم التنفيذ', 'تم التنفيذ', veh(done), null, done) +
+    bkCard('red', nosh.length, 'no-show', 'no-show', veh(nosh), null, nosh) +
+    bkCard('', canc.length, 'ملغي', 'ملغي', veh(canc), '#B0A8A0', canc) +
+    bkCard('gold', veh(vehRows), vehLbl, null, null, null, vehRows);
 }
 function filterBookingsLocal(){
   bkStatsRender();
@@ -7946,6 +7952,7 @@ function renderBookingsTable(data){
       return `إجمالي النتائج: <b style="color:var(--gold)">${live.length}</b> حجز |
         إجمالي العربيات: <b style="color:var(--gold)">${sum(live)}</b>` +
         (Object.keys(byT).length > 1 ? ` (${parts})` : '') +
+        (bkUnitsTxt(live,true) ? ` | بعدد: <b style="color:var(--gold-light)">${bkUnitsTxt(live,true)}</b>` : '') +
         (canc.length ? ` | <span style="color:#E05555">ملغى: ${canc.length} حجز / ${sum(canc)} عربية (مش محسوبين)</span>` : '');
     })()}
   </div>`;
