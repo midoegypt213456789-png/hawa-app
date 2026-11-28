@@ -7412,6 +7412,12 @@ async function loadBookings(){
       const todayStr=fmtDate(new Date());
       statsUrl+=`&loading_date=eq.${todayStr}`;
     }
+    // 🎯 الكروت ماشية مع نفس فلاتر الجدول (المخزن / النوع / الموعد / الشيفت) — ما عدا فلتر الحالة عشان الكروت نفسها بتقسّم بالحالة
+    if(wh)statsUrl+=`&warehouse=eq.${encodeURIComponent(wh)}`;
+    if(vehicle)statsUrl+=`&vehicle_type=eq.${encodeURIComponent(vehicle)}`;
+    if(slot)statsUrl+=`&time_slot=eq.${encodeURIComponent(slot)}`;
+    if(shiftF==='2')statsUrl+=`&or=(time_slot.like.${encodeURIComponent('*م')},time_slot.like.${encodeURIComponent('*ص')})`;
+    else if(shiftF==='1')statsUrl+=`&time_slot=not.like.${encodeURIComponent('*م')}&time_slot=not.like.${encodeURIComponent('*ص')}`;
     let allD;
     if(EMP_MODE && EMP_SCOPE!=='all'){
       // 🗺️ إحصائيات على حجوزات عملاءه بس (محسوبة محلياً)
