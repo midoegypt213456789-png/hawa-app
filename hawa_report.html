@@ -326,6 +326,21 @@ if (empRole !== 'عام') {
   whFilter.closest('.filter-group').style.display = 'none';
 } else if (_urlWh) { _whAdd(_urlWh); whFilter.value = _urlWh; }
 
+// 🔐 فحص صلاحية الجلسة من السيرفر — false بس لو السيرفر قال صراحةً إن الجلسة بايظة (النت الواقع مش بيطلّع حد)
+async function repSessOk() {
+  try {
+    const tok = emp && (emp.__token || emp.token);
+    if (!tok) return false;
+    const r = await fetch(`${SB}/rest/v1/rpc/emp_page_access`, { method:'POST', headers:{ ...HDR, 'Content-Type':'application/json' }, body: JSON.stringify({ p_token: tok }) });
+    const j = await r.json();
+    return !(j && j.ok === false && j.reason === 'session');
+  } catch (e) { return true; }
+}
+function repSessionGone() {
+  sessionStorage.removeItem('hawa_emp');
+  window.location.href = 'hawa_employee.html';
+}
+
 function logout() {
   sessionStorage.removeItem('hawa_emp');
   window.location.href = 'hawa_employee.html';
@@ -457,6 +472,8 @@ async function loadReport() {
 
     const r = await fetch(query, { headers: HDR });
     const bookings = await r.json();
+    // 🔐 التوكن المنتهى بيرجّع [] (RLS) أو خطأ — نتأكد من الجلسة بدل ما نعرض تقرير فاضى
+    if ((!Array.isArray(bookings) || !bookings.length) && !(await repSessOk())) { alert('⚠️ الجلسة انتهت — سجّل الدخول تانى'); repSessionGone(); return; }
     if (!Array.isArray(bookings)) throw new Error('خطأ');
 
     // ⏰ حدّث فلتر المواعيد ديناميكياً حسب المخزن والحجوزات
@@ -593,11 +610,18 @@ function buildVtypeSection(vtype, bookings, clientMap, wh, date) {
 async function markDone(id, wh, name, code, count, vtype, slot, date) {
   if (!confirm(`تأكيد تحميل:\n${name} | ${code}\n${vtype} - ${count} عربية`)) return;
   try {
-    await fetch(`${SB}/rest/v1/bookings?id=eq.${id}`, {
+    // 🛡️ return=representation: لو الـ RLS رفض التعديل بيرجع [] — ماننبهش التاجر غير لما صف يتحدث فعلاً
+    const r = await fetch(`${SB}/rest/v1/bookings?id=eq.${id}&status=eq.${encodeURIComponent('قيد الانتظار')}`, {
       method: 'PATCH',
-      headers: { ...HDR, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' },
+      headers: { ...HDR, 'Content-Type': 'application/json', 'Prefer': 'return=representation' },
       body: JSON.stringify({ status: 'تم التنفيذ' })
     });
+    let upd = null; try { upd = await r.json(); } catch (_) {}
+    if (!r.ok || !Array.isArray(upd) || upd.length !== 1) {
+      if (r.status === 401 || r.status === 403 || !Array.isArray(upd)) { alert('⚠️ ماتسجلش — الجلسة انتهت، سجّل الدخول تانى'); repSessionGone(); }
+      else alert('⚠️ ماتسجلش — الحجز ممكن يكون اتعدّل أو اتلغى، أو الجلسة انتهت. حدّث التقرير وجرّب تانى');
+      return;
+    }
     const row = document.getElementById('row-' + id);
     if (row) { row.style.transition='opacity 0.4s'; row.style.opacity='0'; setTimeout(()=>row.remove(),400); }
     fetch(N8N, { method:'POST', headers:{'Content-Type':'application/json'},
