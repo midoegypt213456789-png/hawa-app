@@ -6085,8 +6085,13 @@ const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZi
 const HDR = {'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json'};
 
 // 🔐 خطة C: كل نداء لـ Supabase REST بيحمل توكن الجلسة فى header (x-hawa-token) — الكتابة على جداول الأدمن بقت محمية بيه فى الداتا بيز
-(function(){ const _f=window.fetch; window.fetch=function(u,o){ try{ const url=typeof u==='string'?u:((u&&u.url)||''); const tk=(typeof SESSION_TOKEN!=='undefined')?SESSION_TOKEN:null;
-  if(tk && url.indexOf(SB+'/rest/v1/')===0){ o=Object.assign({},o||{}); const h=new Headers(o.headers||{}); if(!h.has('x-hawa-token')) h.set('x-hawa-token',tk); o.headers=h; } }catch(e){} return _f.call(this,u,o); }; })();
+(function(){ const _f=window.fetch; window.fetch=function(u,o){ let rest=false; try{ const url=typeof u==='string'?u:((u&&u.url)||''); const tk=(typeof SESSION_TOKEN!=='undefined')?SESSION_TOKEN:null;
+  rest=url.indexOf(SB+'/rest/v1/')===0 && url.indexOf('/rest/v1/rpc/emp_page_access')<0;
+  if(tk && rest){ o=Object.assign({},o||{}); const h=new Headers(o.headers||{}); if(!h.has('x-hawa-token')) h.set('x-hawa-token',tk); o.headers=h; } }catch(e){}
+  const p=_f.call(this,u,o);
+  // 🔐 401/403 من Supabase ممكن يكون جلسة منتهية — نتأكد من السيرفر (staffSessCheck) بدل ما الشاشة تبان فاضية
+  if(rest) p.then(r=>{ if(r && (r.status===401||r.status===403) && typeof staffSessCheck==='function') staffSessCheck(); }).catch(()=>{});
+  return p; }; })();
 
 // ⬆️ رفع للتخزين — 🔐 بلينك رفع موقّع من السيرفر (storage-sign بتوكن الجلسة)، الرفع المباشر بالمفتاح العام اتقفل
 // بـ XHR عشان نعرف نسبة التقدم (fetch مبيدعمش upload progress)
@@ -6150,14 +6155,13 @@ function secOtpAsk(x){ return new Promise(resolve=>{ const o=document.createElem
 async function rpcLoginTry(secureFn, oldFn, u, p){
   try{
     const r=await fetch(`${SB}/rest/v1/rpc/${secureFn}`,{method:'POST',headers:{...HDR,'Content-Type':'application/json','x-hawa-device':secDev()},body:JSON.stringify({p_username:u,p_password:p})});
-    if(r.ok){ let j=await r.json(); if(j&&j.need_otp){ j=await secOtpAsk(j); if(!j){ LOGIN_LOCK_MSG='اتلغى الدخول — لازم كود التليجرام'; return null; } } return j||null; }
+    if(r.ok){ let j=await r.json(); if(j&&j.need_otp){ j=await secOtpAsk(j); if(!j){ LOGIN_LOCK_MSG='اتلغى الدخول — لازم كود التليجرام'; return null; } }
+      if(j&&!j.token){ LOGIN_LOCK_MSG='السيرفر مش متاح دلوقتى — جرّب تانى بعد شوية'; return null; } return j||null; }
     // 🔒 قفل مؤقت بعد محاولات غلط كتير — نعرض رسالة السيرفر بدل «الباسورد غلط»
     try{ const e=await r.json(); if(e&&e.message&&/محاولات دخول|موقوف/.test(e.message)){ LOGIN_LOCK_MSG=e.message; return null; } }catch(_){}
-  }catch(e){}
-  try{
-    const r2=await fetch(`${SB}/rest/v1/rpc/${oldFn}`,{method:'POST',headers:{...HDR,'Content-Type':'application/json'},body:JSON.stringify({p_username:u,p_password:p})});
-    if(r2.ok){ let j2=await r2.json(); if(j2&&j2.need_otp) j2=await secOtpAsk(j2); return j2||null; }
-  }catch(e){}
+    if(!LOGIN_LOCK_MSG) LOGIN_LOCK_MSG='السيرفر مش متاح دلوقتى — جرّب تانى بعد شوية';
+  }catch(e){ if(!LOGIN_LOCK_MSG) LOGIN_LOCK_MSG='📶 مفيش اتصال بالسيرفر — جرّب تانى'; }
+  // 🔐 مفيش رجوع للدخول القديم (login_admin/login_employee) — بيدّى جلسة من غير توكن والشاشات كلها تبان فاضية
   return null;
 }
 // نداء RPC محمى بالتوكن — يرمى الرسالة العربية من السيرفر لو فشل
@@ -6166,9 +6170,30 @@ async function rpcSecure(fn, args){
   const txt=await r.text(); let j=null; try{ j=txt?JSON.parse(txt):null; }catch(e){}
   if(r.ok && /^erp_(inv|rcpt|stl|sret|del|chk)[a-z_]*_(save|cancel|set|collect|status)$|^erp_regdoc_notify$/.test(fn) && typeof erPdfKick==='function'){ try{ erPdfKick(); }catch(e){} }
   if(!r.ok){ const msg=(j&&(j.message||j.error))||txt||('HTTP '+r.status);
-    if(/جلسة غير صالحة/.test(msg) && !window.__sessExp){ window.__sessExp=true; setTimeout(()=>{ alert('انتهت الجلسة — سجّل الدخول تانى'); location.reload(); },50); }
+    if(/جلسة غير صالحة/.test(msg)) staffSessExpired();
     throw new Error(msg); }
   return j;
+}
+// 🔐 الجلسة انتهت: امسح التخزين الأول (عشان الـ reload مايرجّعش نفس التوكن الميت ويلف فى loop) وبعدين ارجع لشاشة الدخول
+function staffSessExpired(){
+  if(window.__sessExp) return; window.__sessExp=true;
+  try{ stopAutoRefresh(); }catch(e){}
+  SESSION_TOKEN=null; uaClearSess();
+  setTimeout(()=>{ try{ alert('⚠️ انتهت الجلسة — سجّل الدخول تانى'); }catch(e){} location.reload(); },50);
+}
+// 🔐 فحص صلاحية الجلسة من السيرفر (القراءات بالتوكن الميت بترجع [] من غير خطأ فالشاشات تبان فاضية)
+// بيطلّع المستخدم بس لو السيرفر قال صراحةً إن الجلسة بايظة — النت الواقع مش بيطلّع حد
+let __sessChkAt=0;
+async function staffSessCheck(force){
+  if(window.__sessExp || /[?&]pdfsvc=1/.test(location.search)) return true;
+  if(!SESSION_TOKEN){ if(admin) staffSessExpired(); return false; }
+  if(!force && Date.now()-__sessChkAt<20000) return true; __sessChkAt=Date.now();
+  try{
+    const r=await fetch(`${SB}/rest/v1/rpc/emp_page_access`,{method:'POST',headers:{...HDR,'Content-Type':'application/json'},body:JSON.stringify({p_token:SESSION_TOKEN})});
+    const j=await r.json();
+    if(j && j.ok===false && j.reason==='session'){ staffSessExpired(); return false; }
+  }catch(e){}
+  return true;
 }
 // ════════════════════════════════════════════════════════════════
 // 👁️ تتبع نشاط المستخدم: الشاشات (فتح/قفل + المدة) — كل ضغطة — الطباعة — الاستعراض — الوقوف (مفيش حركة) — قفل البرنامج
@@ -6459,7 +6484,8 @@ async function doAdminLogin(){
           sessionStorage.setItem('hawa_admin_emp',JSON.stringify({id:emp.id,name:emp.name,username:emp.username,wh_role:emp.role,perms,scope,govs,sectors,token:SESSION_TOKEN}));
           enterApp();
         }else{
-          // موظف مخازن → على بوابة الموظفين بجلسة جاهزة
+          // موظف مخازن → على بوابة الموظفين بجلسة جاهزة (🔐 بنفس المفتاح اللى hawa_employee بتقرا منه التوكن)
+          emp.__token=SESSION_TOKEN; emp.__perms=perms||{};
           sessionStorage.setItem('hawa_emp',JSON.stringify(emp));
           window.location.href='hawa_employee.html';
           return;
@@ -6503,6 +6529,10 @@ function enterApp(){
   }
   // 🔄 Auto-refresh الصفحة الحالية كل دقيقة
   startAutoRefresh();
+  // 🔐 اتأكد إن الجلسة لسه صالحة (عند الفتح + كل 5 دقايق + لما التاب يرجع ظاهر)
+  staffSessCheck(true);
+  if(!window.__sessChkTimer){ window.__sessChkTimer=setInterval(()=>staffSessCheck(true),300000);
+    document.addEventListener('visibilitychange',()=>{ if(!document.hidden && admin) staffSessCheck(); }); }
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -7389,6 +7419,8 @@ async function loadBookings(){
   try{
     const r=await fetch(url,{headers:{...HDR,'Range':'0-499'}});
     allBookingsData=await r.json();
+    // 🔐 التوكن المنتهى بيرجّع [] — اتأكد من الجلسة قبل ما نعرض «مفيش حجوزات»
+    if((!Array.isArray(allBookingsData)||!allBookingsData.length) && !(await staffSessCheck(true))) return;
 
     // 🗺️ نطاق البيانات: حجوزات عملاءه بس
     if(EMP_MODE && EMP_SCOPE!=='all'){
@@ -7774,19 +7806,22 @@ async function adminCancelBooking(id, clientName, dateLabel){
   const msg = `هتلغى حجز رقم #${id}؟\n\n👤 العميل: ${clientName||'—'}\n📅 اليوم: ${dateLabel||'—'}\n\n⚠️ الموعد هيرجع متاح لعملاء تانيين.\nالعملية مش هترجع.`;
   if (!confirm(msg)) return;
   try {
+    // 🛡️ return=representation: الـ RLS لو رفض بيرجّع [] (204 مع minimal) — مانبلّغش العميل غير لو الحجز اتلغى فعلاً
     const res = await fetch(`${SB}/rest/v1/bookings?id=eq.${id}`, {
       method: 'PATCH',
-      headers: {...HDR, 'Prefer':'return=minimal'},
+      headers: {...HDR, 'Prefer':'return=representation'},
       body: JSON.stringify({ status: 'ملغي' })
     });
-    if (res.ok) {
+    let upd = null; try { upd = await res.json(); } catch(_) {}
+    if (res.ok && Array.isArray(upd) && upd.length === 1) {
       // إشعار العميل على التليجرام (مش هنستنى الرد، بنبعت ونكمل)
       notifyClientCancellation([id]);
       // إعادة تحميل الحجوزات بنفس الفلترة الحالية
       if (typeof loadBookings === 'function') loadBookings();
       alert(`✅ تم إلغاء الحجز #${id}`);
     } else {
-      alert('❌ خطأ فى الإلغاء — حاول تانى');
+      if (!(await staffSessCheck(true))) return;
+      alert('❌ الحجز ماتلغاش — ممكن ماعندكش صلاحية أو الحجز اتغيّر. حدّث وجرّب تانى');
     }
   } catch(e) {
     alert('❌ خطأ فى الاتصال');
@@ -7846,18 +7881,23 @@ async function bulkCancelBookings(ids, label){
   if (b2) b2.disabled = true;
 
   try {
-    const res = await fetch(`${SB}/rest/v1/bookings?id=in.(${ids.join(',')})`, {
+    // 🛡️ return=representation + id: نبلّغ بس العملاء اللى حجزهم اتلغى فعلاً (الـ RLS ممكن يفلتر صفوف من غير خطأ)
+    const res = await fetch(`${SB}/rest/v1/bookings?id=in.(${ids.join(',')})&select=id`, {
       method: 'PATCH',
-      headers: {...HDR, 'Prefer':'return=minimal'},
+      headers: {...HDR, 'Prefer':'return=representation'},
       body: JSON.stringify({ status: 'ملغي' })
     });
-    if (res.ok) {
-      // إشعار العملاء على التليجرام (لكل الـ bookings اللى اتلغت)
-      notifyClientCancellation(ids);
+    let upd = null; try { upd = await res.json(); } catch(_) {}
+    const done = (res.ok && Array.isArray(upd)) ? upd.map(x => x.id).filter(x => ids.includes(x)) : [];
+    if (done.length) {
+      // إشعار العملاء على التليجرام (لكل الـ bookings اللى اتلغت فعلاً بس)
+      notifyClientCancellation(done);
       if (typeof loadBookings === 'function') loadBookings();
-      alert(`✅ تم إلغاء ${ids.length} حجز بنجاح`);
+      if (done.length === ids.length) alert(`✅ تم إلغاء ${ids.length} حجز بنجاح`);
+      else alert(`⚠️ اتلغى ${done.length} بس من ${ids.length} — الباقى ماتلغاش (صلاحية أو اتغيّر). حدّث وراجع`);
     } else {
-      alert('❌ خطأ فى الإلغاء — حاول تانى');
+      if (!(await staffSessCheck(true))) return;
+      alert('❌ ماتلغاش أى حجز — ممكن ماعندكش صلاحية. حدّث وجرّب تانى');
       if (typeof loadBookings === 'function') loadBookings();
     }
   } catch(e) {
@@ -15375,11 +15415,22 @@ async function openChatThread(threadId, keepScroll){
 
   const bodyEl = document.getElementById('chat-conv-body');
   try{
-    const r = await fetch(`${SB}/rest/v1/chat_messages?thread_id=eq.${threadId}&select=*&order=created_at.asc`,{headers:{...HDR,'Range':'0-499'}});
-    const msgs = await r.json();
-    if(!Array.isArray(msgs) || !msgs.length){ bodyEl.innerHTML='<div class="empty-txt" style="margin:auto">مفيش رسائل لسه</div>'; }
+    // 🆕 أحدث 500 رسالة (desc) وبعدين نقلبها تصاعدى للعرض — asc كانت بتجيب أقدم 500 والجديد مايظهرش
+    const r = await fetch(`${SB}/rest/v1/chat_messages?thread_id=eq.${threadId}&select=*&order=created_at.desc,id.desc`,{headers:{...HDR,'Range':'0-499'}});
+    let msgs = await r.json();
+    if(Array.isArray(msgs)) msgs = msgs.slice().reverse();
+    // 🔁 التحديث الدورى (keepScroll): مانرسمش تانى لو مفيش جديد، ولا وفيه صوت/فيديو شغال — عشان الشاشة ماتنطّش لتحت والميديا ماتقفش
+    const sig = Array.isArray(msgs) ? msgs.length+':'+(msgs.length?msgs[msgs.length-1].id:0)+':'+msgs.filter(m=>m.delivered===false).length : 'x';
+    const prev = window.__chatRender || {};
+    const sameThread = keepScroll && prev.tid===threadId;
+    const playing = sameThread && [...bodyEl.querySelectorAll('audio,video')].some(el=>!el.paused && !el.ended);
+    if(sameThread && (playing || (prev.sig===sig && Date.now()-prev.at < 40*60*1000))){ /* مفيش تغيير — سيب الشاشة زى ما هى */ }
+    else if(!Array.isArray(msgs) || !msgs.length){ bodyEl.innerHTML='<div class="empty-txt" style="margin:auto">مفيش رسائل لسه</div>'; window.__chatRender={tid:threadId,sig,at:Date.now()}; }
     else{
       _chatMsgs = msgs;
+      const nearBottom = !sameThread || (bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight < 80);
+      const prevTop = bodyEl.scrollTop;
+      window.__chatRender = {tid:threadId,sig,at:Date.now()};
       bodyEl.innerHTML = msgs.map(m=>{
         const mine = m.sender!=='client'; // ردود الطاقم على اليمين
         const bg = m.sender==='client' ? 'var(--dark3)'
@@ -15406,9 +15457,10 @@ async function openChatThread(threadId, keepScroll){
           <div style="font-size:9px;color:var(--text-dim);margin-top:4px;text-align:left">${when}${pend}</div>
         </div>`;
       }).join('');
-      bodyEl.scrollTop = bodyEl.scrollHeight;
+      // ⬇️ ننزل لآخر رسالة بس لو المحادثة جديدة أو الأدمن كان أصلاً تحت — غير كده نسيبه مكانه
+      bodyEl.scrollTop = nearBottom ? bodyEl.scrollHeight : prevTop;
     }
-  }catch(e){ bodyEl.innerHTML='<div class="empty-txt" style="margin:auto">❌ خطأ فى تحميل الرسائل</div>'; }
+  }catch(e){ bodyEl.innerHTML='<div class="empty-txt" style="margin:auto">❌ خطأ فى تحميل الرسائل</div>'; window.__chatRender=null; }
 
   // صفّر غير المقروء عند الطاقم
   if((t.unread_staff||0)>0){
@@ -15433,6 +15485,7 @@ async function sendChatReply(){
     if(!r.ok) throw new Error(await r.text());
     txtEl.value='';
     if(typeof logActivity==='function') logActivity('chat_reply', `💬 رد على محادثة تاجر`, {thread_id:t.id});
+    window.__chatRender=null;   // بعد ما الأدمن يبعت: ارسم وانزل لآخر رسالة
     await loadChat();
     openChatThread(t.id, true);
     const mins = 30;
@@ -15446,10 +15499,11 @@ async function sendChatReply(){
 async function refreshChatBadge(){
   try{
     let total = 0;
-    if(chatThreads && chatThreads.length){
+    // 🔔 القايمة المحلية بتتحدث بس واحنا على شاشة الشات — بره الشاشة لازم نسأل السيرفر (غير كده العداد بيتجمّد)
+    if(currentSection==='chat' && chatThreads && chatThreads.length){
       total = chatThreads.reduce((s,t)=>s+(t.unread_staff||0),0);
     }else{
-      // لو الشاشة لسه ماتفتحتش، اسأل السيرفر
+      // بره شاشة الشات (أو لسه ماتفتحتش)، اسأل السيرفر
       const r = await fetch(`${SB}/rest/v1/chat_threads?select=client_id,kind,warehouse,employee_id,unread_staff&unread_staff=gt.0`,{headers:{...HDR,'Range':'0-499'}});
       let d = await r.json(); if(!Array.isArray(d)) d=[];
       d = await chatScopeFilter(d);
@@ -21482,7 +21536,9 @@ function initTabSystem(){
 // ═══════════════════════════════════════════════════════════
 
 const saved=sessionStorage.getItem('hawa_admin');
-if(saved){admin=JSON.parse(saved);SESSION_TOKEN=admin.token||null;enterApp();}
+// 🔐 جلسة محفوظة من غير توكن (دخول قديم) = مش صالحة — امسحها واعرض شاشة الدخول
+if(saved && !(JSON.parse(saved)||{}).token){ sessionStorage.removeItem('hawa_admin'); }
+else if(saved){admin=JSON.parse(saved);SESSION_TOKEN=admin.token||null;enterApp();}
 else{
   // 🔑 جلسة موظف بصلاحيات (جاى من بوابة الموظفين)
   const esaved=sessionStorage.getItem('hawa_admin_emp');
@@ -21494,9 +21550,10 @@ else{
       EMP_SCOPE=e.scope||'own'; EMP_ID=e.id; EMP_GOVS=e.govs||[]; EMP_SECTORS=e.sectors||[];
       EMP_WH=(e.wh_role&&e.wh_role!=='عام')?e.wh_role:null;
       SESSION_TOKEN=e.token||null;
+      if(!SESSION_TOKEN) throw new Error('no token');
       admin={name:e.name,username:e.username,is_employee:true,emp_id:e.id};
       enterApp();
-    }catch(err){ sessionStorage.removeItem('hawa_admin_emp'); }
+    }catch(err){ sessionStorage.removeItem('hawa_admin_emp'); EMP_MODE=false; EMP_PERMS=null; }
   }
 }
 </script>
