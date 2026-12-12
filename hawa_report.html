@@ -618,8 +618,8 @@ async function markDone(id, wh, name, code, count, vtype, slot, date) {
     });
     let upd = null; try { upd = await r.json(); } catch (_) {}
     if (!r.ok || !Array.isArray(upd) || upd.length !== 1) {
-      if (r.status === 401 || r.status === 403 || !Array.isArray(upd)) { alert('⚠️ ماتسجلش — الجلسة انتهت، سجّل الدخول تانى'); repSessionGone(); }
-      else alert('⚠️ ماتسجلش — الحجز ممكن يكون اتعدّل أو اتلغى، أو الجلسة انتهت. حدّث التقرير وجرّب تانى');
+      if (!(await repSessOk())) { alert('⚠️ ماتسجلش — الجلسة انتهت، سجّل الدخول تانى'); repSessionGone(); }
+      else alert('⚠️ ماتسجلش — الحجز ممكن يكون اتعدّل أو اتلغى، أو مفيش صلاحية. حدّث التقرير وجرّب تانى');
       return;
     }
     const row = document.getElementById('row-' + id);
