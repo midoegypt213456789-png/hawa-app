@@ -812,6 +812,29 @@ function bioBase64ToBuf(s){
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
   return buf;
 }
+// 🔐 v16: الدخول بالبصمة بقى بيتأكد من توقيع البصمة على السيرفر (bio-auth) — رقم البصمة لوحده مبقاش كفاية
+let _bioAssert = null;
+async function bioAuthCall(body){
+  const r = await fetch(`${SB}/functions/v1/bio-auth`, { method:'POST', headers:{ 'apikey':KEY, 'Authorization':'Bearer '+KEY, 'Content-Type':'application/json' }, body: JSON.stringify(body) });
+  let j = null; try { j = await r.json(); } catch(e){}
+  return { status: r.status, j };
+}
+async function bioGetAssertion(allow){
+  const ch = await bioAuthCall({ mode:'challenge' });
+  if (!ch.j || !ch.j.challenge) throw new Error('challenge_failed');
+  const cred = await navigator.credentials.get({ publicKey: { challenge: bioBase64ToBuf(ch.j.challenge), allowCredentials: allow, userVerification: 'required', timeout: 60000 } });
+  if (!cred) throw new Error('cancelled');
+  const id = bioBufToBase64(cred.rawId);
+  _bioAssert = { cid: ch.j.cid, credential_id: id, client_data_json: bioBufToBase64(cred.response.clientDataJSON), authenticator_data: bioBufToBase64(cred.response.authenticatorData), signature: bioBufToBase64(cred.response.signature) };
+  return id;
+}
+async function bioServerLogin(credId){
+  const body = (_bioAssert && _bioAssert.credential_id === credId) ? Object.assign({ mode:'login' }, _bioAssert) : { mode:'telegram', credential_id: credId };
+  _bioAssert = null;
+  const r = await bioAuthCall(body);
+  if (r.status >= 500) throw new Error('HTTP ' + r.status);
+  return (r.j && r.j.client) ? r.j : null;
+}
 
 function bioDetectDevice(){
   const ua = navigator.userAgent;
@@ -1500,16 +1523,7 @@ async function bioLoginNow(){
     const allow = (!useDiscoverable && hasStored)
       ? [{ id: bioBase64ToBuf(stored.credentialId), type: 'public-key', transports: ['internal'] }]
       : [];
-    const cred = await navigator.credentials.get({
-      publicKey: {
-        challenge: crypto.getRandomValues(new Uint8Array(32)),
-        allowCredentials: allow,
-        userVerification: 'required',
-        timeout: 60000
-      }
-    });
-    if (!cred) throw new Error('cancelled');
-    return bioBufToBase64(cred.rawId);
+    return await bioGetAssertion(allow);
   };
 
   let credId = null;
@@ -1571,7 +1585,7 @@ async function bioLoginNow(){
     // ═══════════════════════════════════════════════════════════
     // Verify with DB — credId الناتج من أى Strategy
     // ═══════════════════════════════════════════════════════════
-    const verifyRpc = await clRpc('client_bio_login', { p_credential_id: credId });
+    const verifyRpc = await bioServerLogin(credId);
     const verifyData = verifyRpc && verifyRpc.client ? [{ client_id: verifyRpc.client.id, device_label: verifyRpc.device_label, clients: Object.assign(verifyRpc.client, { session_token: verifyRpc.session_token }) }] : [];
     if (!Array.isArray(verifyData) || !verifyData.length) {
       // البصمة شغّالة على الجهاز لكن مش موجودة فى DB
