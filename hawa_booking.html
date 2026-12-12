@@ -6359,14 +6359,41 @@ function chPickSel(v, refresh){
   chLoadThread();
 }
 
+// 🔐 مرفقات الشات (chat_media / inbox_media) بقت خاصة — بنجيب لينك مؤقت (ساعة) من media-read بتوكن الجلسة
+const SM_PRE = SB + '/storage/v1/object/public/';
+const _smCache = {}; const _smQ = new Set(); let _smT = null;
+function smIsPriv(u){ return typeof u==='string' && (u.indexOf(SM_PRE+'chat_media/')===0 || u.indexOf(SM_PRE+'inbox_media/')===0); }
+function smQ(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+function smAttr(name, u){
+  if(!smIsPriv(u)) return `${name}="${smQ(u)}"`;
+  const c = _smCache[u];
+  if(c && c.exp > Date.now() && c.u) return `${name}="${smQ(c.u)}"`;
+  if(!(c && c.exp > Date.now())){ _smQ.add(u); if(!_smT) _smT = setTimeout(smFlush, 30); }
+  return `data-sm-${name}="${smQ(u)}"`;
+}
+function smHydrate(){
+  document.querySelectorAll('[data-sm-src],[data-sm-href]').forEach(el=>{
+    ['src','href'].forEach(a=>{ const o = el.getAttribute('data-sm-'+a); if(!o) return; const c=_smCache[o]; if(c && c.u){ el.setAttribute(a, c.u); el.removeAttribute('data-sm-'+a); } });
+  });
+}
+async function smFlush(){
+  _smT = null; const list = Array.from(_smQ).slice(0, 40); list.forEach(u=>_smQ.delete(u)); if(!list.length) return;
+  const tk = (clTokNow()||'') || '';
+  let j = {};
+  try{ const r = await fetch(`${SB}/functions/v1/media-read`, { method:'POST', headers:{'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json','x-hawa-token':tk}, body: JSON.stringify({urls:list}) }); j = await r.json(); }catch(e){}
+  const got = (j && j.urls) || {}; const now = Date.now();
+  list.forEach(u=>{ const s = got[u]; _smCache[u] = s ? { u:s, exp: now + 50*60*1000 } : { u:null, exp: now + 60*1000 }; });
+  smHydrate();
+  if(_smQ.size && !_smT) _smT = setTimeout(smFlush, 30);
+}
 function chMediaHtml(m){
   if(!m.media_type && !m.media_file_id) return '';
   const u = (m.media_url && /^https?:/.test(m.media_url)) ? m.media_url : null;
   if(!u) return `<div style="font-size:11.5px;color:var(--text-dim)">📎 مرفق — اتفرج عليه من تليجرام</div>`;
-  if(m.media_type==='photo') return `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" style="max-width:100%;border-radius:8px;display:block;margin-bottom:5px" loading="lazy"></a>`;
-  if(m.media_type==='voice'||m.media_type==='audio') return `<audio controls src="${u}"></audio>`;
-  if(m.media_type==='video') return `<video controls src="${u}" style="max-width:100%;border-radius:8px;display:block;margin-bottom:5px" preload="metadata"></video>`;
-  return `<a href="${u}" target="_blank" rel="noopener" style="color:var(--gold-light)">📎 تحميل المرفق</a>`;
+  if(m.media_type==='photo') return `<a ${smAttr('href',u)} target="_blank" rel="noopener"><img ${smAttr('src',u)} style="max-width:100%;border-radius:8px;display:block;margin-bottom:5px" loading="lazy"></a>`;
+  if(m.media_type==='voice'||m.media_type==='audio') return `<audio controls ${smAttr('src',u)}></audio>`;
+  if(m.media_type==='video') return `<video controls ${smAttr('src',u)} style="max-width:100%;border-radius:8px;display:block;margin-bottom:5px" preload="metadata"></video>`;
+  return `<a ${smAttr('href',u)} target="_blank" rel="noopener" style="color:var(--gold-light)">📎 تحميل المرفق</a>`;
 }
 
 const CH_EMPTY = '<div class="ai-msg note">👋 ابعت رسالتك من هنا — 🤖 المساعد الذكى هيرد عليك فوراً، ولو محتاج، الفريق بيتدخل. الردود بتوصلك هنا وعلى تليجرام كمان</div>';

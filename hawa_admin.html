@@ -15256,6 +15256,33 @@ function renderChatThreads(){
   }).join('');
 }
 
+// 🔐 مرفقات الشات (chat_media / inbox_media) بقت خاصة — بنجيب لينك مؤقت (ساعة) من media-read بتوكن الجلسة
+const SM_PRE = SB + '/storage/v1/object/public/';
+const _smCache = {}; const _smQ = new Set(); let _smT = null;
+function smIsPriv(u){ return typeof u==='string' && (u.indexOf(SM_PRE+'chat_media/')===0 || u.indexOf(SM_PRE+'inbox_media/')===0); }
+function smQ(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+function smAttr(name, u){
+  if(!smIsPriv(u)) return `${name}="${smQ(u)}"`;
+  const c = _smCache[u];
+  if(c && c.exp > Date.now() && c.u) return `${name}="${smQ(c.u)}"`;
+  if(!(c && c.exp > Date.now())){ _smQ.add(u); if(!_smT) _smT = setTimeout(smFlush, 30); }
+  return `data-sm-${name}="${smQ(u)}"`;
+}
+function smHydrate(){
+  document.querySelectorAll('[data-sm-src],[data-sm-href]').forEach(el=>{
+    ['src','href'].forEach(a=>{ const o = el.getAttribute('data-sm-'+a); if(!o) return; const c=_smCache[o]; if(c && c.u){ el.setAttribute(a, c.u); el.removeAttribute('data-sm-'+a); } });
+  });
+}
+async function smFlush(){
+  _smT = null; const list = Array.from(_smQ).slice(0, 40); list.forEach(u=>_smQ.delete(u)); if(!list.length) return;
+  const tk = ((typeof SESSION_TOKEN!=='undefined'&&SESSION_TOKEN)||'') || '';
+  let j = {};
+  try{ const r = await fetch(`${SB}/functions/v1/media-read`, { method:'POST', headers:{'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json','x-hawa-token':tk}, body: JSON.stringify({urls:list}) }); j = await r.json(); }catch(e){}
+  const got = (j && j.urls) || {}; const now = Date.now();
+  list.forEach(u=>{ const s = got[u]; _smCache[u] = s ? { u:s, exp: now + 50*60*1000 } : { u:null, exp: now + 60*1000 }; });
+  smHydrate();
+  if(_smQ.size && !_smT) _smT = setTimeout(smFlush, 30);
+}
 // 📎 عرض مرفقات الشات (صور/فيديو/صوت/ملفات) عبر بروكسى n8n — توكن البوت مش بيظهر فى الصفحة
 const CHAT_MEDIA_PROXY = 'https://n8n.gladiatorverse.net/webhook/chat-media';
 const CHAT_MEDIA_KEY = 'hawa_m3dia_2026';
@@ -15273,12 +15300,12 @@ function chatMediaHtml(m){
     return `<div style="font-size:12px;color:var(--gold);background:var(--dark3);border:1px dashed var(--border);border-radius:8px;padding:8px 12px;margin-bottom:6px">⏳ المرفق بيتجهز... ثوانى وهيظهر هنا</div>`;
   }
   if(t==='photo' || t==='sticker')
-    return `<a href="${u}" target="_blank" rel="noopener"><img src="${u}" loading="lazy" style="max-width:100%;max-height:260px;border-radius:8px;display:block;margin-bottom:6px"></a>`;
+    return `<a ${smAttr('href',u)} target="_blank" rel="noopener"><img ${smAttr('src',u)} loading="lazy" style="max-width:100%;max-height:260px;border-radius:8px;display:block;margin-bottom:6px"></a>`;
   if(t==='video' || t==='video_note')
-    return `<video controls preload="metadata" src="${u}" style="max-width:100%;max-height:260px;border-radius:8px;display:block;margin-bottom:6px"></video>`;
+    return `<video controls preload="metadata" ${smAttr('src',u)} style="max-width:100%;max-height:260px;border-radius:8px;display:block;margin-bottom:6px"></video>`;
   if(t==='audio' || t==='voice')
-    return `<audio controls preload="none" src="${u}" style="width:230px;max-width:100%;display:block;margin-bottom:6px"></audio>`;
-  return `<a href="${u}" target="_blank" rel="noopener" style="display:inline-block;background:rgba(74,144,217,0.12);border:1px solid rgba(74,144,217,0.35);color:#4A90D9;border-radius:8px;padding:6px 12px;font-size:12px;text-decoration:none;margin-bottom:6px">📎 فتح / تحميل المرفق</a>`;
+    return `<audio controls preload="none" ${smAttr('src',u)} style="width:230px;max-width:100%;display:block;margin-bottom:6px"></audio>`;
+  return `<a ${smAttr('href',u)} target="_blank" rel="noopener" style="display:inline-block;background:rgba(74,144,217,0.12);border:1px solid rgba(74,144,217,0.35);color:#4A90D9;border-radius:8px;padding:6px 12px;font-size:12px;text-decoration:none;margin-bottom:6px">📎 فتح / تحميل المرفق</a>`;
 }
 
 let _chatMsgs = [];
@@ -21311,11 +21338,11 @@ let _ibTakeoverHours = 12;
 function ibMediaHtml(m){
   const t = String(m.msg_type||''), u = m.media_url, mime = String(m.media_mime||'');
   if(!u) return '';
-  if(t==='image' || t==='sticker' || mime.startsWith('image/')) return `<a href="${escAttr(u)}" target="_blank"><img src="${escAttr(u)}" loading="lazy" alt=""></a>`;
-  if(t==='audio' || mime.startsWith('audio/')) return `<audio controls preload="none" src="${escAttr(u)}" style="display:block;margin-top:6px;max-width:260px;height:36px"></audio>`;
-  if(t==='video' || mime.startsWith('video/')) return `<video controls preload="metadata" src="${escAttr(u)}" style="display:block;margin-top:6px;max-width:280px;border-radius:8px"></video>`;
+  if(t==='image' || t==='sticker' || mime.startsWith('image/')) return `<a ${smAttr('href',u)} target="_blank"><img ${smAttr('src',u)} loading="lazy" alt=""></a>`;
+  if(t==='audio' || mime.startsWith('audio/')) return `<audio controls preload="none" ${smAttr('src',u)} style="display:block;margin-top:6px;max-width:260px;height:36px"></audio>`;
+  if(t==='video' || mime.startsWith('video/')) return `<video controls preload="metadata" ${smAttr('src',u)} style="display:block;margin-top:6px;max-width:280px;border-radius:8px"></video>`;
   const nm = m.media_name || ('ملف'+(mime.split('/')[1]?' .'+mime.split('/')[1].slice(0,6):''));
-  return `<a href="${escAttr(u)}" target="_blank" style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;background:var(--dark2);border:1px solid var(--border);border-radius:8px;padding:6px 10px;color:var(--blue);text-decoration:none;font-size:12.5px">📎 ${escAttr(nm)} ⬇️</a>`;
+  return `<a ${smAttr('href',u)} target="_blank" style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;background:var(--dark2);border:1px solid var(--border);border-radius:8px;padding:6px 10px;color:var(--blue);text-decoration:none;font-size:12.5px">📎 ${escAttr(nm)} ⬇️</a>`;
 }
 function ibBubble(m){
   const isOut = m.direction==='out', admin = isOut && !!m.agent;
