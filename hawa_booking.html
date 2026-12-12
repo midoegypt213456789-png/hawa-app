@@ -1087,18 +1087,41 @@ async function clRowsFetch(fn, args){ const r=await fetch(`${SB}/rest/v1/rpc/${f
 // 🔐 خطة C: كتابة التاجر بتتم عبر RPC بتوكن جلسة (session_token) — الجلسة القديمة (من غير توكن) بتكمل بالطريقة القديمة لحد ما يعمل دخول تانى
 async function clRpc(fn, args){ const r=await fetch(`${SB}/rest/v1/rpc/${fn}`,{method:'POST',headers:{...HDR,'Content-Type':'application/json'},body:JSON.stringify({p_token:user.session_token||null, ...(args||{})})});
   const t=await r.text(); let j=null; try{ j=t?JSON.parse(t):null; }catch(e){} if(!r.ok) throw new Error((j&&(j.message||j.error))||('HTTP '+r.status)); return j; }
-function clErr(m, dflt){ m=String(m||''); const hit=m.match(/(?:PERMIT|CAPACITY|DUPLICATE|ALLOW)_[A-Z_]+:\s*(.+)$/); if(hit) return '⛔ '+hit[1].trim(); if(m==='session'){ try{ delete user.session_token; localStorage.setItem('hawa_user', JSON.stringify(user)); }catch(e){} return '⛔ الجلسة انتهت — سجّل الدخول تانى'; } if(/[\u0600-\u06FF]/.test(m)) return '⛔ '+m.replace(/^[A-Z_]+:\s*/,'').trim(); return dflt||('⛔ '+m); }
+function clErr(m, dflt){ m=String(m||''); const hit=m.match(/(?:PERMIT|CAPACITY|DUPLICATE|ALLOW)_[A-Z_]+:\s*(.+)$/); if(hit) return '⛔ '+hit[1].trim(); if(m==='session'){ clSessGone(1500); return '⛔ الجلسة انتهت — سجّل الدخول تانى'; } if(/[\u0600-\u06FF]/.test(m)) return '⛔ '+m.replace(/^[A-Z_]+:\s*/,'').trim(); return dflt||('⛔ '+m); }
 function clHasTok(){ return !!(user && user.session_token); }
+// 🔐 الجلسة بايظة/منتهية: امسح المستخدم المحفوظ وارجع لشاشة الدخول (بانر «سجّل الدخول تانى») — بدل ما الشاشات تبان فاضية أو الكتابة تروح لمسار قديم من غير توكن
+function clSessGone(delay){
+  if(window.__clSessGone) return; window.__clSessGone=true;
+  try{ sessionStorage.setItem('hw_relogin','2'); }catch(_){}
+  try{ localStorage.removeItem('hawa_user'); }catch(_){}
+  setTimeout(()=>{ try{ location.reload(); }catch(_){} }, delay||0);
+}
+// 🔐 من غير توكن مفيش كتابة مباشرة فى الجداول (الـ RLS بيرفضها بهدوء و204 بيبان نجاح) — نرجّع فشل ونودّى التاجر لشاشة الدخول
+function clNoTok(){ clSessGone(1500); return { ok:false, __err:'session', json: async()=>[] }; }
+// 🔐 فحص خفيف لصلاحية الجلسة (cl_chat_unread → client_actor) — بيطلّع التاجر بس لو السيرفر قال صراحةً «session»، النت الواقع مش بيطلّع حد
+let __clSessChkAt=0;
+async function clSessCheck(){
+  if(!(user && user.id)) return true;
+  if(!clHasTok()){ clSessGone(0); return false; }
+  __clSessChkAt=Date.now();
+  try{
+    const r=await fetch(`${SB}/rest/v1/rpc/cl_chat_unread`,{method:'POST',headers:{...HDR,'Content-Type':'application/json'},body:JSON.stringify({p_token:user.session_token})});
+    if(r.ok) return true;
+    const t=await r.text(); let j=null; try{ j=t?JSON.parse(t):null; }catch(_){}
+    if(String((j&&(j.message||j.error))||t||'').trim()==='session'){ clSessGone(0); return false; }
+  }catch(e){}
+  return true;
+}
 
 // 🔐 خطة الأمان: الجلسة القديمة (من غير توكن) بتطلب دخول مرة واحدة — بعدها الحساب بيشتغل بالتوكن بس
 if (user && user.id && !user.session_token) {
   try { sessionStorage.setItem('hw_relogin','1'); } catch(_){}
   Object.keys(user).forEach(k=>{ delete user[k]; }); try { localStorage.removeItem('hawa_user'); } catch(_){}
 }
-(function(){ let f=false; try{ f=sessionStorage.getItem('hw_relogin')==='1'; }catch(_){} if(!f || (user&&user.id)) return;
+(function(){ let f=false, f2=false; try{ const v=sessionStorage.getItem('hw_relogin'); f=(v==='1'||v==='2'); f2=(v==='2'); }catch(_){} if(!f || (user&&user.id)) return;
   const show=()=>{ if(document.getElementById('hwRelogin')) return; const d=document.createElement('div'); d.id='hwRelogin';
     d.style.cssText='position:fixed;top:10px;left:10px;right:10px;z-index:100000;background:#1A1A1A;border:1px solid #C9A84C;color:#E8C97A;border-radius:12px;padding:10px 14px;font:700 14px Cairo,sans-serif;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.5)';
-    d.textContent='🔐 لأمان حسابك — سجّل الدخول مرة واحدة كمان (اليوزر والباسورد أو البصمة)'; d.onclick=()=>d.remove(); document.body.appendChild(d); setTimeout(()=>d.remove(),12000); };
+    d.textContent=f2?'🔐 الجلسة انتهت — سجّل الدخول تانى (اليوزر والباسورد أو البصمة)':'🔐 لأمان حسابك — سجّل الدخول مرة واحدة كمان (اليوزر والباسورد أو البصمة)'; d.onclick=()=>d.remove(); document.body.appendChild(d); setTimeout(()=>d.remove(),12000); };
   if(document.body) show(); else document.addEventListener('DOMContentLoaded',show); })();
 // 🔐 Login Gate — الـ Lock Screen هو صفحة الدخول الموحّدة (form + bio)
 if (!user || !user.id) {
@@ -1164,6 +1187,11 @@ function doLogout() {
 document.getElementById('uname').textContent = user.name || 'العميل';
 document.getElementById('ucode').textContent  = user.company_code || '';
 
+// 🔐 اتأكد إن الجلسة لسه صالحة عند الفتح (ولما التطبيق يرجع ظاهر بعد شوية)
+if (user && user.id) {
+  clSessCheck();
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && user && user.id && Date.now()-__clSessChkAt>60000) clSessCheck(); });
+}
 // فحص ربط Telegram عند التحميل
 checkTelegramLink();
 // 📊 حسابى (بيظهر بس للحسابات المفعّلة)
@@ -1699,17 +1727,7 @@ async function enrollViaTelegram(){
           }
 
           try {
-            const r = clHasTok() ? await clRpc('client_bio_add', { p: { credential_id: credentialId, public_key: 'telegram_bio', device_label: deviceLabel, user_agent: (navigator.userAgent || '').substring(0, 500) } }).then(j=>({ ok: !!(j&&j.ok), json: async()=>[j.row] })) : await fetch(`${SB}/rest/v1/client_biometrics`, {
-              method: 'POST',
-              headers: { ...HDR, 'Prefer': 'return=representation' },
-              body: JSON.stringify({
-                client_id: user.id,
-                credential_id: credentialId,
-                public_key: 'telegram_bio',
-                device_label: deviceLabel,
-                user_agent: (navigator.userAgent || '').substring(0, 500)
-              })
-            });
+            const r = clHasTok() ? await clRpc('client_bio_add', { p: { credential_id: credentialId, public_key: 'telegram_bio', device_label: deviceLabel, user_agent: (navigator.userAgent || '').substring(0, 500) } }).then(j=>({ ok: !!(j&&j.ok), json: async()=>[j.row] })) : clNoTok();
             if (!r.ok) throw new Error('فشل الحفظ فى السيرفر');
 
             localStorage.setItem('hawa_biometric', JSON.stringify({
@@ -1786,17 +1804,7 @@ async function enrollViaWebAuthn(){
     else if (enrollCtx.isIOS) deviceLabel += ' (Safari)';
     else if (enrollCtx.isAndroid) deviceLabel += ' (Chrome)';
 
-    const r = clHasTok() ? await clRpc('client_bio_add', { p: { credential_id: credentialId, public_key: publicKey, device_label: deviceLabel, user_agent: navigator.userAgent.substring(0, 500) } }).then(j=>({ ok: !!(j&&j.ok), json: async()=>[j.row] })) : await fetch(`${SB}/rest/v1/client_biometrics`, {
-      method: 'POST',
-      headers: { ...HDR, 'Prefer': 'return=representation' },
-      body: JSON.stringify({
-        client_id: user.id,
-        credential_id: credentialId,
-        public_key: publicKey,
-        device_label: deviceLabel,
-        user_agent: navigator.userAgent.substring(0, 500)
-      })
-    });
+    const r = clHasTok() ? await clRpc('client_bio_add', { p: { credential_id: credentialId, public_key: publicKey, device_label: deviceLabel, user_agent: navigator.userAgent.substring(0, 500) } }).then(j=>({ ok: !!(j&&j.ok), json: async()=>[j.row] })) : clNoTok();
     if (!r.ok) throw new Error('فشل الحفظ فى السيرفر');
 
     localStorage.setItem('hawa_biometric', JSON.stringify({
@@ -2003,7 +2011,7 @@ async function loadBiometrics(){
 async function removeBiometric(id, credentialId){
   if (!confirm('متأكد إنك تشيل البصمة دى؟\nهتحتاج تكتب الباسوورد من تانى لو شيلتها وعاوز تدخل تانى من الجهاز ده.')) return;
   try {
-    const r = clHasTok() ? { ok: !!((await clRpc('client_bio_remove', { p_id: id }))||{}).ok } : await fetch(`${SB}/rest/v1/client_biometrics?id=eq.${id}`, { method: 'DELETE', headers: { ...HDR, 'Prefer': 'return=minimal' } });
+    const r = clHasTok() ? { ok: !!((await clRpc('client_bio_remove', { p_id: id }))||{}).ok } : clNoTok();
     if (!r.ok) throw new Error('فشل المسح');
     // لو ده الجهاز الحالى، امسح من localStorage كمان
     const stored = (function(){ try { return JSON.parse(localStorage.getItem('hawa_biometric') || 'null'); } catch(e){ return null; }})();
@@ -2198,11 +2206,6 @@ async function bioLoginNow(){
 
     // Update last_used_at فى DB (silent)
     if(clHasTok()) clRpc('client_bio_touch', { p_credential_id: credId }).catch(()=>{});
-    else fetch(`${SB}/rest/v1/client_biometrics?credential_id=eq.${encodeURIComponent(credId)}`, {
-      method: 'PATCH',
-      headers: { ...HDR, 'Prefer': 'return=minimal' },
-      body: JSON.stringify({ last_used_at: new Date().toISOString() })
-    }).catch(()=>{});
 
     // اخفى الـ lock screen
     const lockEl = document.getElementById('bioLockScreen');
@@ -2841,6 +2844,8 @@ async function checkTelegramLink(){
     // 🏆 نجيب tier_id + approval status عشان نطبق الـ booking_limits الصحيحة والبصمة
     const r = await fetch(`${SB}/rest/v1/clients?id=eq.${user.id}&select=telegram_id,tier_id,approval_status,is_blocked,is_active,name,company_code`, { headers: HDR });
     const d = await r.json();
+    // 🔐 القراءة رجعت فاضية/خطأ = غالباً الجلسة انتهت — مانكتبش pending ولا نمسح telegram_id، نتأكد من الجلسة بس
+    if (!Array.isArray(d) || !d[0]) { clSessCheck(); return; }
     const tgId = d[0]?.telegram_id || null;
     const tierId = d[0]?.tier_id || null;
     user.telegram_id = tgId;
@@ -5455,17 +5460,7 @@ async function confirm_booking() {
 
     if (editMode) {
       // PATCH
-      const res = clHasTok() ? await clRpc('client_booking_edit', { p_id: editMode.id, p: { warehouse: bk.warehouse, vehicle_type: bk.vehicle, count: bk.count, loading_date: bk.dateStr, time_slot: bk.slot, permit_number: bk.permit || null, permit_id: bk.permitId || null } }).then(j=>({ ok: !!(j&&j.ok), __err: j&&j.error })) : await fetch(`${SB}/rest/v1/bookings?id=eq.${editMode.id}`, {
-        method: 'PATCH',
-        headers: { ...HDR, 'Prefer': 'return=minimal' },
-        body: JSON.stringify({
-          warehouse: bk.warehouse, vehicle_type: bk.vehicle, count: bk.count,
-          loading_date: bk.dateStr, time_slot: bk.slot,
-          permit_number: bk.permit || null,
-          permit_id: bk.permitId || null,
-          status: 'قيد الانتظار'
-        })
-      });
+      const res = clHasTok() ? await clRpc('client_booking_edit', { p_id: editMode.id, p: { warehouse: bk.warehouse, vehicle_type: bk.vehicle, count: bk.count, loading_date: bk.dateStr, time_slot: bk.slot, permit_number: bk.permit || null, permit_id: bk.permitId || null } }).then(j=>({ ok: !!(j&&j.ok), __err: j&&j.error })) : clNoTok();
       if (res.ok) {
         // 📸 Snapshot: التقط القيم قبل أى reset عشان مهما اتغير الترتيب الكود يفضل شغّال
         const snap = {
@@ -5510,28 +5505,12 @@ async function confirm_booking() {
 
     } else {
       // POST
-      const res = clHasTok() ? await clRpc('client_book', { p: { warehouse: bk.warehouse, vehicle_type: bk.vehicle, count: bk.count, loading_date: bk.dateStr, time_slot: bk.slot, phone: user.phone || null, governorate: user.governorate || null, permit_number: bk.permit || null, permit_id: bk.permitId || null } }).then(j=>({ ok: !!(j&&j.ok), __err: j&&j.error, json: async()=>[j.booking] })) : await fetch(`${SB}/rest/v1/bookings`, {
-        method: 'POST',
-        headers: { ...HDR, 'Prefer': 'return=representation' },
-        body: JSON.stringify({
-          client_id: user.id, warehouse: bk.warehouse, vehicle_type: bk.vehicle,
-          count: bk.count, loading_date: bk.dateStr, time_slot: bk.slot,
-          phone: user.phone || null, governorate: user.governorate || null,
-          permit_number: bk.permit || null,
-          permit_id: bk.permitId || null,
-          status: 'قيد الانتظار'
-        })
-      });
+      const res = clHasTok() ? await clRpc('client_book', { p: { warehouse: bk.warehouse, vehicle_type: bk.vehicle, count: bk.count, loading_date: bk.dateStr, time_slot: bk.slot, phone: user.phone || null, governorate: user.governorate || null, permit_number: bk.permit || null, permit_id: bk.permitId || null } }).then(j=>({ ok: !!(j&&j.ok), __err: j&&j.error, json: async()=>[j.booking] })) : clNoTok();
       if (res.ok) {
         const result = await res.json();
         const booking = result[0];
         const displayId = booking.seq_number || booking.id;
-        // 💤 لو العميل كان غير نشط — رجّعه نشط (fire-and-forget)
-        if(!clHasTok()) fetch(`${SB}/rest/v1/clients?id=eq.${user.id}`, {
-          method: 'PATCH',
-          headers: { ...HDR, 'Prefer':'return=minimal' },
-          body: JSON.stringify({ is_active: true })
-        }).catch(()=>{});
+        // 💤 رجوع العميل «نشط» بيحصل جوه client_book على السيرفر
         // 📜 سجل الحجز الجديد
         logActivity('cl_create_booking','➕ حجز جديد #'+displayId,{
           booking_id:booking.id, seq_number:booking.seq_number,
@@ -5941,11 +5920,7 @@ async function doCancelBooking(id) {
   try {
     // اجلب الـ booking details قبل الإلغاء عشان نـ log
     const cached = myBookingsCache && myBookingsCache[id];
-    const res = clHasTok() ? await clRpc('client_cancel_booking', { p_id: id }).then(j=>({ ok: !!(j&&j.ok), __err: j&&j.error })) : await fetch(`${SB}/rest/v1/bookings?id=eq.${id}`, {
-      method: 'PATCH',
-      headers: { ...HDR, 'Prefer': 'return=minimal' },
-      body: JSON.stringify({ status: 'ملغي' })
-    });
+    const res = clHasTok() ? await clRpc('client_cancel_booking', { p_id: id }).then(j=>({ ok: !!(j&&j.ok), __err: j&&j.error })) : clNoTok();
     if (res.ok) {
       // 📜 سجل الإلغاء
       logActivity('cl_cancel_booking','🚫 ألغى حجز #'+(cached?.seq_number || id),{
@@ -5958,7 +5933,7 @@ async function doCancelBooking(id) {
       showSuccess(`✅ تم إلغاء الحجز #${id} بنجاح`);
       await loadMyBookings();
     } else {
-      showErr('حدث خطأ في الإلغاء، حاول تاني');
+      showErr(res.__err ? clErr(res.__err, 'حدث خطأ في الإلغاء، حاول تاني') : 'حدث خطأ في الإلغاء، حاول تاني');
     }
   } catch(e) {
     showErr('خطأ في الاتصال بالسيرفر');
@@ -6456,7 +6431,7 @@ async function chLoadThread(silent){
     }
     if(t.unread_client>0){
       const zids = tds.filter(x=>(x.unread_client||0)>0).map(x=>x.id);
-      (clHasTok() ? clRpc('client_threads_read', { p_ids: zids }) : fetch(`${SB}/rest/v1/chat_threads?id=in.(${zids.join(',')})`, { method:'PATCH', headers: HDR, body: JSON.stringify({unread_client:0}) })).then(()=>chBadge()).catch(()=>{});
+      if (clHasTok()) clRpc('client_threads_read', { p_ids: zids }).then(()=>chBadge()).catch(()=>{});
     }
   }catch(e){ if(!silent) box.innerHTML = '<div class="ai-msg err">❌ مشكلة فى تحميل المحادثة — جرّب تانى</div>'; }
 }
