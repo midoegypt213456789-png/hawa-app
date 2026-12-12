@@ -742,6 +742,8 @@ if (!user || !user.id) {
     if (savedBio && savedBio.credentialId) {
       const bioBtn = document.getElementById('bioLockBioBtn');
       if (bioBtn) bioBtn.style.display = 'flex';
+      // ⚡ جهّز challenge البصمة من دلوقتى (H4)
+      if (typeof bioChPrefetch === 'function') bioChPrefetch();
     }
 
     console.log('[bio] ✅ Login gate displayed');
@@ -838,13 +840,41 @@ async function bioAuthCall(body){
   let j = null; try { j = await r.json(); } catch(e){}
   return { status: r.status, j };
 }
+// ⚡ challenge جاهز مسبقاً: بنجيبه أول ما شاشة الدخول/القفل تظهر ونجدده قبل ما يخلص (صلاحيته على السيرفر 3 دقايق)
+//    عشان navigator.credentials.get تتنادى جوه ضغطة الزرار من غير await قبلها — Safari/iPhone بيلغى البصمة لو الـ fetch طوّل على نت بطىء
+const BIO_CH_MAX_AGE = 150000;   // بنستخدمه لحد دقيقتين ونص بس (قبل الـ 3 دقايق بهامش)
+const BIO_CH_RENEW_AGE = 90000;  // بعد دقيقة ونص نجيب واحد جديد
+let _bioCh = null, _bioChP = null;
+function bioChFresh(c, now){ const age = now - ((c && c.at) || 0); return !!(c && c.challenge && age >= 0 && age < BIO_CH_MAX_AGE); }
+function bioChPrefetch(){
+  if (_bioChP) return _bioChP;
+  if (bioChFresh(_bioCh, Date.now()) && Date.now() - _bioCh.at < BIO_CH_RENEW_AGE) return Promise.resolve(_bioCh);
+  _bioChP = bioAuthCall({ mode:'challenge' })
+    .then(function(ch){ if (ch && ch.j && ch.j.challenge) _bioCh = { cid: ch.j.cid, challenge: ch.j.challenge, at: Date.now() }; return _bioCh; })
+    .catch(function(){ return null; })
+    .then(function(v){ _bioChP = null; return v; });
+  return _bioChP;
+}
+function bioChTake(){ const c = _bioCh; _bioCh = null; return bioChFresh(c, Date.now()) ? c : null; }
+function bioLockVisible(){
+  const a = document.getElementById('bioLockScreen'), ab = document.getElementById('bioLockBioBtn'), h = document.getElementById('hwAppLock');
+  let tgBio = false; try { tgBio = ((JSON.parse(localStorage.getItem('hawa_biometric') || 'null') || {}).provider === 'telegram'); } catch(e){}
+  return !tgBio && !!((a && a.style.display === 'flex' && ab && ab.style.display === 'flex') || (h && h.style.display === 'flex'));
+}
+setInterval(function(){ if (!document.hidden && bioLockVisible()) bioChPrefetch(); }, 30000);
+document.addEventListener('visibilitychange', function(){ if (!document.hidden && bioLockVisible()) bioChPrefetch(); });
 async function bioGetAssertion(allow){
-  const ch = await bioAuthCall({ mode:'challenge' });
-  if (!ch.j || !ch.j.challenge) throw new Error('challenge_failed');
-  const cred = await navigator.credentials.get({ publicKey: { challenge: bioBase64ToBuf(ch.j.challenge), allowCredentials: allow, userVerification: 'required', timeout: 60000 } });
+  let ch = bioChTake();
+  if (ch) bioChPrefetch();   // جهّز واحد تانى للمحاولة الجاية (من غير await — مايأثرش على الضغطة)
+  else {
+    // fallback: مفيش challenge جاهز (أو خلص) — استنى اللى بيتجاب أو هات واحد دلوقتى
+    if (_bioChP) { await _bioChP; ch = bioChTake(); }
+    if (!ch) { const r = await bioAuthCall({ mode:'challenge' }); if (!r.j || !r.j.challenge) throw new Error('challenge_failed'); ch = { cid: r.j.cid, challenge: r.j.challenge }; }
+  }
+  const cred = await navigator.credentials.get({ publicKey: { challenge: bioBase64ToBuf(ch.challenge), allowCredentials: allow, userVerification: 'required', timeout: 60000 } });
   if (!cred) throw new Error('cancelled');
   const id = bioBufToBase64(cred.rawId);
-  _bioAssert = { cid: ch.j.cid, credential_id: id, client_data_json: bioBufToBase64(cred.response.clientDataJSON), authenticator_data: bioBufToBase64(cred.response.authenticatorData), signature: bioBufToBase64(cred.response.signature) };
+  _bioAssert = { cid: ch.cid, credential_id: id, client_data_json: bioBufToBase64(cred.response.clientDataJSON), authenticator_data: bioBufToBase64(cred.response.authenticatorData), signature: bioBufToBase64(cred.response.signature) };
   return id;
 }
 async function bioServerLogin(credId){
