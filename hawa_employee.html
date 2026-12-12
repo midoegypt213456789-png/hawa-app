@@ -304,13 +304,12 @@ function secOtpAsk(x){ return new Promise(resolve=>{ const o=document.createElem
 async function rpcLoginTry(secureFn, oldFn, u, p){
   try{
     const r=await fetch(`${SB}/rest/v1/rpc/${secureFn}`,{method:'POST',headers:{...HDR,'x-hawa-device':secDev()},body:JSON.stringify({p_username:u,p_password:p})});
-    if(r.ok){ let j=await r.json(); if(j&&j.need_otp){ j=await secOtpAsk(j); if(!j){ window.__LOGIN_MSG='اتلغى الدخول — لازم كود التليجرام'; return null; } } return j||null; }
+    if(r.ok){ let j=await r.json(); if(j&&j.need_otp){ j=await secOtpAsk(j); if(!j){ window.__LOGIN_MSG='اتلغى الدخول — لازم كود التليجرام'; return null; } }
+      if(j&&!j.token){ window.__LOGIN_MSG='السيرفر مش متاح دلوقتى — جرّب تانى بعد شوية'; return null; } return j||null; }
     try{ const e=await r.json(); if(e&&e.message&&/موقوف|محاولات دخول/.test(e.message)){ window.__LOGIN_MSG=e.message; return null; } }catch(_){}
-  }catch(e){}
-  try{
-    const r2=await fetch(`${SB}/rest/v1/rpc/${oldFn}`,{method:'POST',headers:{...HDR},body:JSON.stringify({p_username:u,p_password:p})});
-    if(r2.ok){ let j2=await r2.json(); if(j2&&j2.need_otp) j2=await secOtpAsk(j2); return j2||null; }
-  }catch(e){}
+    window.__LOGIN_MSG='السيرفر مش متاح دلوقتى — جرّب تانى بعد شوية';
+  }catch(e){ window.__LOGIN_MSG='📶 مفيش اتصال بالسيرفر — جرّب تانى'; }
+  // 🔐 مفيش رجوع للدخول القديم (login_employee) — بيدّى جلسة من غير توكن والحجوزات تبان فاضية
   return null;
 }
 // ════════════════════════════════════════════════════════════════
@@ -792,9 +791,19 @@ async function rpcEmp(fn, args){
 function escH(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function dayAr(ds){ if(!ds) return '-'; const d=new Date(ds+'T12:00:00'); return ['الأحد','الاتنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'][d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1); }
 function needRelogin(msg){
+  if(window.__empRelogin && Date.now()-window.__empRelogin<15000) return; window.__empRelogin=Date.now();
   showDialog('🔐','لازم تدخل تانى', (msg||'الجلسة انتهت') + '\nاخرج وادخل باسمك وكلمة السر تانى', true, async()=>{
     sessionStorage.removeItem('hawa_emp'); location.reload();
   });
+}
+// 🔐 فحص صلاحية الجلسة من السيرفر — false بس لو السيرفر قال صراحةً إن الجلسة بايظة (النت الواقع مش بيطلّع حد)
+async function empSessOk(){
+  if(!SESSION_TOKEN) return false;
+  try{
+    const r=await fetch(`${SB}/rest/v1/rpc/emp_page_access`,{method:'POST',headers:{...HDR},body:JSON.stringify({p_token:SESSION_TOKEN})});
+    const j=await r.json();
+    return !(j && j.ok===false && j.reason==='session');
+  }catch(e){ return true; }
 }
 
 // ═══════════════ ✅ الحضور بالأصناف ═══════════════
@@ -1222,6 +1231,8 @@ async function loadBookings(){
     const r=await fetch(url,{headers:HDR});
     allBookings=await r.json();
     if(!Array.isArray(allBookings)) allBookings=[];
+    // 🔐 التوكن المنتهى بيرجّع [] من غير خطأ — نتأكد من الجلسة قبل ما نقول «مفيش حجوزات»
+    if(!allBookings.length && !(await empSessOk())){ list.innerHTML='<div class="empty-state"><div class="ei">🔐</div><p>الجلسة انتهت — سجّل الدخول تانى</p></div>'; updateStats(); needRelogin('الجلسة انتهت'); return; }
     lastRefreshTime=Date.now();  // 📌 سجّل وقت آخر تحديث
     // ⏰ حدّث المواعيد والفلاتر ديناميكياً حسب المخزن والحجوزات
     await loadFilterMeta();
@@ -1310,10 +1321,17 @@ function confirmDone(id,name){
   ciOpen(id, name);
 }
 
-async function markStatus(id,status){
+async function markStatus(id,status,quiet){
   try{
-    const res=await fetch(`${SB}/rest/v1/bookings?id=eq.${id}`,{method:'PATCH',headers:{...HDR,'Prefer':'return=minimal'},body:JSON.stringify({status})});
-    if(res.ok){
+    // 🛡️ return=representation: الـ RLS لو رفض بيرجّع [] — مانعدّش الحضور/الغياب (ولا نزوّد عداد الغياب) غير لو صف اتحدّث فعلاً
+    const res=await fetch(`${SB}/rest/v1/bookings?id=eq.${id}`,{method:'PATCH',headers:{...HDR,'Prefer':'return=representation'},body:JSON.stringify({status})});
+    let upd=null; try{ upd=await res.json(); }catch(_){}
+    if(!res.ok || !Array.isArray(upd) || upd.length!==1){
+      if(!(await empSessOk())){ needRelogin('الجلسة انتهت — الحالة ماتسجلتش'); return false; }
+      if(!quiet) alert('⚠️ الحالة ماتسجلتش — حدّث الصفحة وجرّب تانى');
+      return false;
+    }
+    {
       const b=allBookings.find(x=>x.id===id);
       if(b){b.status=status;}
       if(status==='no-show'&&b?.client_id)await incrementNoshow(b.client_id);
@@ -1329,7 +1347,8 @@ async function markStatus(id,status){
       renderBookings();updateStats();
       document.getElementById('noshowAllBtn').style.display=getFilteredBookings().some(b=>b.status==='قيد الانتظار')?'block':'none';
     }
-  }catch(e){}
+    return true;
+  }catch(e){ if(!quiet) alert('📶 مشكلة فى الاتصال — الحالة ماتسجلتش، جرّب تانى'); return false; }
 }
 
 async function incrementNoshow(clientId){
@@ -1390,7 +1409,8 @@ function showNoshowAllDlg(){
   const filterNote = hasFilter ? '\n(الفلاتر الحالية فقط)' : '';
   showDialog('❌','تسجيل الغائبين',`هتسجل ${pending.length} عميل كغائبين؟${filterNote}\nمش هتقدر ترجع!`,true,async()=>{
     logActivity('emp_noshow_bulk','❌ سجل غائبين تلقائياً ('+pending.length+' عميل)',{count:pending.length,date_from:getDateStr(selectedDateFrom),date_to:getDateStr(selectedDateTo),warehouse,filter_vehicle:filterVehicle||null,filter_slot:filterSlot||null});
-    for(const b of pending)await markStatus(b.id,'no-show');
+    let fail=0; for(const b of pending){ if(window.__empRelogin && Date.now()-window.__empRelogin<15000) return; if(!(await markStatus(b.id,'no-show',true))) fail++; }
+    if(fail) alert('⚠️ '+fail+' من '+pending.length+' ماتسجلوش — حدّث الصفحة وجرّب تانى');
   });
 }
 
@@ -1425,8 +1445,10 @@ function startRefreshIndicator(){
   },1000);
 }
 
-const saved=sessionStorage.getItem('hawa_emp');
-try{ const _e=saved?JSON.parse(saved):null; if(_e&&_e.__token) SESSION_TOKEN=_e.__token; }catch(e){}
+let saved=sessionStorage.getItem('hawa_emp');
+// 🔐 التوكن ممكن ييجى __token (دخول من هنا) أو token (دخول من شاشة الأدمن) — ومن غير توكن الجلسة مش صالحة → شاشة الدخول
+try{ const _e=saved?JSON.parse(saved):null; SESSION_TOKEN=(_e&&(_e.__token||_e.token))||null; if(_e&&SESSION_TOKEN&&!_e.__token){ _e.__token=SESSION_TOKEN; sessionStorage.setItem('hawa_emp',JSON.stringify(_e)); saved=JSON.stringify(_e); } }catch(e){ SESSION_TOKEN=null; }
+if(saved && !SESSION_TOKEN){ sessionStorage.removeItem('hawa_emp'); saved=null; }
 if(saved){emp=JSON.parse(saved);enterMain();}
 // ⏰ Auto-refresh كل دقيقتين (120 ثانية)
 setInterval(()=>{ if(!emp) return; if(MODE==='bk') loadBookings(); else if(document.getElementById('shReport').style.display==='none') shLoad(); },120000);
