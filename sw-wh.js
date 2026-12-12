@@ -1,5 +1,5 @@
 // HAWA — Service Worker لتطبيق المخزن (hawa_wh.html بس): النت الأول، والنسخة المحفوظة لو النت مقطوع.
-const CACHE = 'hawa-wh-v1';
+const CACHE = 'hawa-wh-v2';
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('hawa-wh-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
