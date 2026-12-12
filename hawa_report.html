@@ -294,6 +294,9 @@ function rebuildSlotsReport(bookings){
 // ===== AUTH CHECK =====
 // بنستخدم sessionStorage عشان تنتهي لما الـ browser يتقفل
 const emp = JSON.parse(sessionStorage.getItem('hawa_emp') || 'null');
+// 🔐 كل نداء REST بيحمل توكن جلسة الموظف (x-hawa-token) — من غيره الداتابيز بترفض تعديل الحجوزات
+(function(){ const _f=window.fetch; window.fetch=function(u,o){ try{ const url=typeof u==='string'?u:((u&&u.url)||''); const tk=emp && (emp.__token || emp.token);
+  if(tk && url.indexOf(SB+'/rest/v1/')===0){ o=Object.assign({},o||{}); const h=new Headers(o.headers||{}); if(!h.has('x-hawa-token')) h.set('x-hawa-token',tk); o.headers=h; } }catch(e){} return _f.call(this,u,o); }; })();
 if (!emp) { window.location.href = 'hawa_employee.html'; }
 // 🔐 تقرير التحميل مقفول على موظفين الشاسيهات والمواتير (ليهم «📊 تقرير التاجر» جوه شاشتهم) — التحقق من السيرفر
 document.documentElement.style.visibility = 'hidden';

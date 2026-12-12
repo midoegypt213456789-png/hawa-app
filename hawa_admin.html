@@ -14951,8 +14951,7 @@ async function sendBroadcast(){
       total: broadcastTargets.total,
       recipients: broadcastTargets.recipients,
       media_files: mediaFiles,
-      supabase_url: SB,
-      supabase_key: KEY,
+      admin_token: SESSION_TOKEN,   // 🔐 البرودكاست بيتأكد من جلسة الأدمن قبل الإرسال
       sent_at: new Date().toISOString()
     };
 
@@ -17251,11 +17250,11 @@ async function loadBlocked(){
     let html=`<table><thead><tr><th>الاسم</th><th>الكود</th><th>الهاتف</th><th>no-show</th><th>إجراءات</th></tr></thead><tbody>`;
     data.forEach(c=>{
       html+=`<tr ondblclick="openClientProfile(${c.id})" style="cursor:pointer" title="دبل كليك لفتح ملف العميل">
-        <td><b>${c.name||'-'}</b></td>
-        <td style="color:var(--gold)">${c.company_code||'-'}</td>
-        <td>${c.phone||'-'}</td>
+        <td><b>${erEsc(c.name||'-')}</b></td>
+        <td style="color:var(--gold)">${erEsc(c.company_code||'-')}</td>
+        <td>${erEsc(c.phone||'-')}</td>
         <td style="color:var(--error)">${c.no_show_count||0}</td>
-        <td><button class="act-btn unblock" ondblclick="event.stopPropagation()" onclick="unblockClient(${c.id},'${c.name}')">🔓 فك البلوك</button></td>
+        <td><button class="act-btn unblock" ondblclick="event.stopPropagation()" onclick="unblockClient(${Number(c.id)},(allClients.find(x=>x.id===${Number(c.id)})||{}).name)">🔓 فك البلوك</button></td>
       </tr>`;
     });
     html+='</tbody></table>';

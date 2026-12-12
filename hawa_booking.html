@@ -1077,6 +1077,13 @@ const N8N_BASE = 'https://n8n.gladiatorverse.net';
 const N8N = `${N8N_BASE}/webhook/booking-confirm`;
 
 const user = JSON.parse(localStorage.getItem('hawa_user') || '{}');
+// 🔐 المرحلة ٢ (أمان): كل نداء REST بيحمل توكن جلسة التاجر (x-hawa-token) — السيرفر بيرجّع بيانات التاجر نفسه بس
+function clTokNow(){ try{ return (user && user.session_token) || (JSON.parse(localStorage.getItem('hawa_user')||'{}').session_token) || null; }catch(e){ return null; } }
+(function(){ const _f=window.fetch; window.fetch=function(u,o){ try{ const url=typeof u==='string'?u:((u&&u.url)||''); const tk=clTokNow();
+  if(tk && url.indexOf(SB+'/rest/v1/')===0){ o=Object.assign({},o||{}); const h=new Headers(o.headers||{}); if(!h.has('x-hawa-token')) h.set('x-hawa-token',tk); o.headers=h; } }catch(e){} return _f.call(this,u,o); }; })();
+// 🔐 قراءات بتخص كل التجار (السعة + تكرار رقم الإذن) بقت من دوال السيرفر من غير أسماء ولا أرقام موبايلات
+async function clRowsFetch(fn, args){ const r=await fetch(`${SB}/rest/v1/rpc/${fn}`,{method:'POST',headers:{...HDR,'Content-Type':'application/json'},body:JSON.stringify({p_token:clTokNow(),...(args||{})})}); let j=null; try{ j=await r.json(); }catch(e){} const rows=Array.isArray(j)?j:[]; return { ok: r.ok && Array.isArray(j), status: r.status, json: async()=>rows }; }
+
 // 🔐 خطة C: كتابة التاجر بتتم عبر RPC بتوكن جلسة (session_token) — الجلسة القديمة (من غير توكن) بتكمل بالطريقة القديمة لحد ما يعمل دخول تانى
 async function clRpc(fn, args){ const r=await fetch(`${SB}/rest/v1/rpc/${fn}`,{method:'POST',headers:{...HDR,'Content-Type':'application/json'},body:JSON.stringify({p_token:user.session_token||null, ...(args||{})})});
   const t=await r.text(); let j=null; try{ j=t?JSON.parse(t):null; }catch(e){} if(!r.ok) throw new Error((j&&(j.message||j.error))||('HTTP '+r.status)); return j; }
@@ -4108,10 +4115,7 @@ async function goStep2() {
   try {
     // ⚡ Parallel: permit-check + cached settings + vehicle types (3 in flight at once)
     const [r1, settings, _vt] = await Promise.all([
-      fetch(
-        `${SB}/rest/v1/bookings?permit_number=eq.${encodeURIComponent(permit)}&status=neq.${encodeURIComponent('ملغي')}&select=id,client_id,warehouse,vehicle_type,count,loading_date,time_slot,permit_number,status,seq_number,created_at`,
-        { headers: HDR }
-      ),
+      clRowsFetch('client_permit_bookings', { p_permit: String(permit) }),
       ensureSettingsLoaded(),
       loadVehicleTypesData()
     ]);
@@ -5067,7 +5071,7 @@ async function buildCal() {
   try {
     const [rulesRes, bookingsRes, limitsFiltered] = await Promise.all([
       fetch(`${SB}/rest/v1/schedule_rules?is_active=eq.true&select=*`, { headers: HDR }),
-      fetch(`${SB}/rest/v1/bookings?warehouse=eq.${encodeURIComponent(bk.warehouse)}&vehicle_type=eq.${encodeURIComponent(bk.vehicle)}&loading_date=gte.${todayStr}&loading_date=lte.${maxStr}&status=neq.ملغي&select=loading_date,time_slot,count,id`, { headers: HDR }),
+      clRowsFetch('client_slot_load', { p_warehouse: bk.warehouse, p_vtype: bk.vehicle, p_from: todayStr, p_to: maxStr }),
       getLimitsForRange(maxStr)  // 🏆 مفلتر بـ tier الـ client
     ]);
     rules = await rulesRes.json();
@@ -5229,10 +5233,7 @@ async function loadSlots() {
   try {
     // ⚡ Parallel: bookings + schedule_rules
     const [rBookings, rRules] = await Promise.all([
-      fetch(
-        `${SB}/rest/v1/bookings?select=time_slot,count,id&loading_date=eq.${bk.dateStr}&warehouse=eq.${encodeURIComponent(bk.warehouse)}&vehicle_type=eq.${encodeURIComponent(bk.vehicle)}&status=neq.ملغي`,
-        { headers: HDR }
-      ),
+      clRowsFetch('client_slot_load', { p_warehouse: bk.warehouse, p_vtype: bk.vehicle, p_from: bk.dateStr, p_to: bk.dateStr }),
       fetch(`${SB}/rest/v1/schedule_rules?is_active=eq.true&select=*`, { headers: HDR })
     ]);
     const data = await rBookings.json();
@@ -5412,7 +5413,7 @@ async function confirm_booking() {
 
     // 4️⃣ permit_max_vehicles — re-check مع الـ count النهائى
     if (bk.permit) {
-      const pr = await fetch(`${SB}/rest/v1/bookings?permit_number=eq.${encodeURIComponent(bk.permit)}&status=neq.${encodeURIComponent('ملغي')}&select=id,count`, { headers: HDR });
+      const pr = await clRowsFetch('client_permit_bookings', { p_permit: String(bk.permit) });
       const pd = await pr.json();
       const permitVehTotal = pd
         .filter(b => !(editMode && b.id === editMode.id))
