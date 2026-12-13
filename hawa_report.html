@@ -625,7 +625,7 @@ async function markDone(id, wh, name, code, count, vtype, slot, date) {
     const row = document.getElementById('row-' + id);
     if (row) { row.style.transition='opacity 0.4s'; row.style.opacity='0'; setTimeout(()=>row.remove(),400); }
     fetch(N8N, { method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ action:'done', warehouse:wh, client_name:name, company_code:code, vehicle_type:vtype, count:count, time_slot:slot, date:date })
+      body: JSON.stringify({ action:'done', booking_id:id, warehouse:wh, client_name:name, company_code:code, vehicle_type:vtype, count:count, time_slot:slot, date:date })
     }).catch(()=>{});
   } catch(e) { alert('حدث خطأ، حاول تاني'); }
 }
