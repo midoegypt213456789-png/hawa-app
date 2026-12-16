@@ -2892,6 +2892,7 @@ textarea.qt-inp{line-height:1.8;resize:vertical}
         <div class="page-title">📋 <span>الحجوزات</span></div>
         <button class="add-btn" style="background:transparent;border:1.5px solid rgba(201,168,76,0.4);color:var(--gold)" onclick="openPrintPicker('bookings','📋 الحجوزات','#bk-table')">🖨️ طباعة</button>
       </div>
+      <div id="bk-lock-bar"></div>
       <div class="stat-grid" id="bk-stats"></div>
       <div class="tbl-wrap">
         <div class="tbl-filters" style="flex-wrap:wrap;gap:8px">
@@ -7382,7 +7383,69 @@ function rebuildBkSlotFilter(extraSlots){
   sel.value = (currentValue && set.has(currentValue)) ? currentValue : '';
 }
 
+// ═══ 🔒 قفل الحجز (كل المخازن أو مخزن واحد) — برسالة السبب وفتح تلقائى اختيارى ═══
+let _bkLk = null;
+const bkLkT = iso => { try { return new Date(iso).toLocaleString('ar-EG', { weekday:'short', day:'numeric', month:'short', hour:'numeric', minute:'2-digit' }); } catch(e){ return ''; } };
+const bkLkName = sc => sc === 'all' ? 'كل المخازن' : sc;
+async function bkLockLoad(){
+  const el = document.getElementById('bk-lock-bar'); if(!el) return;
+  try { _bkLk = await rpcSecure('admin_booking_lock_get', {}); } catch(e){ if(!_bkLk) el.innerHTML = ''; return; }
+  bkLockRender();
+}
+function bkLockRender(){
+  const el = document.getElementById('bk-lock-bar'); if(!el || !_bkLk) return;
+  const scopes = _bkLk.scopes = ['all', ...(_bkLk.warehouses || [])], L = _bkLk.locks || {};
+  const on = scopes.filter(sc => L[sc] && L[sc].locked), allOn = !!(L.all && L.all.locked);
+  el.innerHTML = `<div style="border:${on.length?'2px solid var(--error)':'1px solid var(--border)'};background:${on.length?'rgba(224,85,85,.08)':'var(--dark2)'};border-radius:12px;padding:12px 16px;margin-bottom:14px">
+    <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      <b style="font-size:15px;color:${on.length?'var(--error)':'var(--gold)'}">🔒 قفل الحجز</b>
+      ${scopes.map((sc,i) => { const lk = !!(L[sc] && L[sc].locked); return `<label style="display:inline-flex;gap:6px;align-items:center;cursor:pointer;font-size:14px;font-weight:700;padding:5px 11px;border-radius:9px;border:1.5px solid ${lk?'var(--error)':'var(--border)'};background:${lk?'rgba(224,85,85,.15)':'transparent'}">
+        <input type="checkbox" style="width:17px;height:17px;margin:0;accent-color:#E05555" ${lk?'checked':''} onchange="bkLockToggle(${i},this)"> ${escAttr(bkLkName(sc))}</label>`; }).join('')}
+      <span style="font-size:12px;color:var(--text-dim)">علّم = الحجز يقف للكل (تاجر / موظف / أدمن) · شيل العلامة = يفتح ويروح للتجار النشطين رسالة «تم رفع الإيقاف»</span>
+    </div>
+    ${on.map(sc => { const x = L[sc], i = scopes.indexOf(sc); return `<div style="margin-top:9px;padding-top:9px;border-top:1px dashed rgba(224,85,85,.4);font-size:13.5px;line-height:1.9;color:#ffd0d0">
+      ⛔ <b>${escAttr(bkLkName(sc))}</b> مقفول من ${bkLkT(x.locked_at)}${x.by?' ('+escAttr(x.by)+')':''}${x.until?` — ⏰ هيفتح لوحده: <b style="color:var(--gold-light)">${bkLkT(x.until)}</b>`:' — من غير ميعاد فتح'}
+      <div style="white-space:pre-line;color:var(--text)">💬 ${escAttr(x.msg || 'من غير رسالة (التاجر هيشوف الرسالة الافتراضية)')}</div>
+      <button class="act-btn edit" onclick="bkLockModal(${i})">✏️ عدّل الرسالة / الميعاد</button> <button class="act-btn edit" onclick="bkLockOpen(${i})">🔓 افتح الحجز</button></div>`; }).join('')}
+    ${allOn && on.length > 1 ? '<div style="font-size:12px;color:var(--text-dim);margin-top:6px">«كل المخازن» مقفول — فتح مخزن واحد مش هيفتحله الحجز لحد ما تفتح «كل المخازن».</div>' : ''}
+  </div>`;
+}
+function bkLockToggle(i, cb){ if(cb.checked){ cb.checked = false; bkLockModal(i); } else { cb.checked = true; bkLockOpen(i); } }
+async function bkLockOpen(i){
+  const sc = _bkLk.scopes[i];
+  if(!confirm(`هتفتح الحجز — ${bkLkName(sc)}؟\n\nهتتبعت رسالة «تم رفع الإيقاف — الحجز اتفتح» على تليجرام لـ ${_bkLk.traders} تاجر نشط، كلهم فى نفس اللحظة.`)) return;
+  try { const r = await rpcSecure('admin_booking_lock_set', { p: { scope: sc, locked: false } }); _bkLk = r; bkLockRender(); alert(`✅ الحجز اتفتح — ${bkLkName(sc)}\nالرسالة بتتبعت دلوقتى لـ ${r.notified} تاجر.`); }
+  catch(e){ alert('❌ ' + e.message); bkLockLoad(); }
+}
+function bkLockModal(i){
+  const sc = _bkLk.scopes[i], x = (_bkLk.locks || {})[sc] || {}, editing = !!x.locked;
+  let last = ''; try { last = localStorage.getItem('hawa_bklock_msg') || ''; } catch(e){}
+  let u = ''; if(x.locked && x.until){ const d = new Date(x.until); u = new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,16); }
+  let o = document.getElementById('bk-lock-ov'); if(o) o.remove();
+  o = document.createElement('div'); o.id = 'bk-lock-ov'; o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:99990;display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl';
+  o.innerHTML = `<div style="background:var(--dark2);border:1.5px solid var(--error);border-radius:14px;padding:20px;width:min(540px,100%)">
+    <b style="font-size:17px;color:var(--error)">🔒 ${editing?'تعديل قفل':'قفل'} الحجز — ${escAttr(bkLkName(sc))}</b>
+    <div style="font-size:12.5px;color:var(--text-dim);margin:8px 0 12px;line-height:1.8">طول ما هو مقفول محدش هيقدر يحجز ولا ينقل حجز. تسجيل الأذونات بالـQR والحجوزات الموجودة زى ما هم.</div>
+    <label style="font-size:13px;font-weight:700">سبب الإيقاف (الرسالة اللى هتظهر للتاجر)</label>
+    <textarea id="bk-lock-msg" class="filter-inp" style="width:100%;min-height:96px;margin:6px 0 12px;resize:vertical;font-size:14px;line-height:1.8" maxlength="500" placeholder="مثال: الحجز متوقف لحد ما نخلص صرف الأذونات — هيتفتح للكل مع بعض الساعة 6 م">${escAttr(editing ? (x.msg || '') : last)}</textarea>
+    <label style="font-size:13px;font-weight:700">⏰ فتح تلقائى (اختيارى — سيبه فاضى لو هتفتح بإيدك)</label>
+    <input id="bk-lock-until" type="datetime-local" class="filter-inp" style="width:100%;margin:6px 0 4px" value="${u}">
+    <div style="font-size:12px;color:var(--text-dim)">فى الميعاد ده الحجز بيفتح لوحده ورسالة «تم رفع الإيقاف» بتروح للتجار النشطين.</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button class="act-btn edit" onclick="document.getElementById('bk-lock-ov').remove()">إلغاء</button>
+      <button class="add-btn" style="background:var(--error);color:#fff" onclick="bkLockSave(${i})">🔒 ${editing?'احفظ التعديل':'اقفل الحجز'}</button></div></div>`;
+  document.body.appendChild(o); setTimeout(() => { const t = document.getElementById('bk-lock-msg'); if(t) t.focus(); }, 50);
+}
+async function bkLockSave(i){
+  const sc = _bkLk.scopes[i], msg = (document.getElementById('bk-lock-msg').value || '').trim(), uv = document.getElementById('bk-lock-until').value;
+  if(!msg && !confirm('من غير رسالة سبب؟ التاجر هيشوف «الحجز مغلق مؤقتاً» بس.')) return;
+  let until = null; if(uv){ const d = new Date(uv); if(isNaN(d) || d <= new Date()){ alert('⚠️ ميعاد الفتح التلقائى لازم يكون بعد دلوقتى'); return; } until = d.toISOString(); }
+  try { const r = await rpcSecure('admin_booking_lock_set', { p: { scope: sc, locked: true, msg, until } }); _bkLk = r; try { if(msg) localStorage.setItem('hawa_bklock_msg', msg); } catch(e){}
+    const o = document.getElementById('bk-lock-ov'); if(o) o.remove(); bkLockRender(); }
+  catch(e){ alert('❌ ' + e.message); }
+}
+
 async function loadBookings(){
+  try { bkLockLoad(); } catch(e){}
   // 🚛 lazy load + rebuild الـ vehicle filter (first call only)
   if(!vehicleTypesByWarehouse){
     await loadWarehouseVehicleTypes();
