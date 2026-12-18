@@ -3763,7 +3763,13 @@ textarea.qt-inp{line-height:1.8;resize:vertical}
         #sec-settle .acs-t td{border:1px solid var(--border);padding:0}
         #sec-settle .acs-t td.acs-n{width:42px;text-align:center;color:var(--text-dim);font-size:11px;background:var(--dark3)}
         #sec-settle .acs-c{width:100%;box-sizing:border-box;background:transparent;border:0;outline:0;color:var(--text);font-family:'Cairo',sans-serif;font-size:14px;font-weight:700;padding:6px 8px;text-align:center}
-        #sec-settle .acs-c:focus{background:rgba(201,168,76,.12);box-shadow:inset 0 0 0 2px var(--gold)}
+        #sec-settle .acs-c{border-radius:0}
+        #sec-settle .acs-c:focus{background:transparent;box-shadow:inset 0 0 0 2px #4A90D9;caret-color:transparent;cursor:cell}
+        #sec-settle .acs-c:not([data-ed]):not([data-ty])::selection{background:transparent;color:inherit}
+        #sec-settle .acs-c[data-ed]:focus,#sec-settle .acs-c[data-ty]:focus{background:rgba(201,168,76,.12);box-shadow:inset 0 0 0 2px var(--gold);caret-color:auto;cursor:text}
+        #sec-settle .acs-c{cursor:cell}
+        #sec-settle .acs-t td.acs-cs{background:rgba(74,144,217,.24)}
+        .acs-csinfo{position:fixed;left:24px;bottom:64px;z-index:120;background:var(--dark2);border:1.5px solid #4A90D9;color:var(--text);border-radius:10px;padding:5px 12px;font-family:'Cairo',sans-serif;font-size:12.5px;font-weight:700;direction:rtl;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.5)}
         #sec-settle .acs-c[data-k="in"],#sec-settle .acs-c[data-k="out"],.acs-x{direction:ltr}
         #sec-settle .acs-c[data-k="in"]{color:#7fd6a4}
         #sec-settle .acs-c.acs-f{font-style:italic}
@@ -11211,7 +11217,7 @@ function ctNotifyLine(k){
 // ════════════════════════════════════════════════════════════════
 // 🧮 تسوية حسابات — دفاتر وارد/منصرف زى الإكسل + تصفية بملخص + مدد مخفية
 // ════════════════════════════════════════════════════════════════
-const ACS = { st: null, bi: 0, rows: [], extras: [], dirty: false, saving: false, timer: null, q: '', flt: {}, fk: null, fq: '', fItems: [], sel: new Set(), selA: null, drag: false, hidden: null, showHidden: false, stale: false, view: null };
+const ACS = { st: null, bi: 0, rows: [], extras: [], dirty: false, saving: false, timer: null, q: '', flt: {}, fk: null, fq: '', fItems: [], sel: new Set(), selA: null, drag: false, cs: null, cdrag: false, undo: null, hidden: null, showHidden: false, stale: false, view: null };
 const ACS_MON = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const acsCan = () => !!(ACS.st && ACS.st.can_edit) && !ACS.stale;
 const acsBook = () => (ACS.st && ACS.st.books && ACS.st.books[ACS.bi]) || null;
@@ -11270,7 +11276,7 @@ function acsPick(i, noSave){
   const go = () => { ACS.bi = i; const b = acsBook(); const o = b && b.open;
     ACS.rows = o ? (o.rows || []).map(r => ({ d: r.d || null, in: r.in || '', out: r.out || '', note: r.note || '', n2: r.n2 || '' })) : [];
     ACS.extras = o ? (o.extras || []).map(x => ({ label: x.label || '', raw: x.raw || '' })) : [];
-    ACS.q = ''; ACS.flt = {}; ACS.sel = new Set(); ACS.hidden = null; ACS.showHidden = false; acsFltClose(); acsCtxClose(); acsRender(); };
+    ACS.q = ''; ACS.flt = {}; ACS.sel = new Set(); ACS.hidden = null; ACS.showHidden = false; ACS.showSet = null; ACS.cs = null; ACS.undo = null; acsFltClose(); acsCtxClose(); acsRender(); };
   if (!noSave && ACS.dirty) { acsSave(true).then(go).catch(() => {}); } else go();
 }
 const ACS_COLS = ['d', 'in', 'out', 'note', 'n2'];
@@ -11286,7 +11292,8 @@ function acsCellHtml(i, k){
   else { const c = acsEval(r[k]); if (c.err) { val = r[k]; cls += ' acs-bad'; tt = 'معادلة غلط'; } else { val = acsFmt(c.v); if (c.f) { cls += ' acs-f'; tt = r[k]; } } }
   return `<td data-k="${k}"><input class="${cls}" data-r="${i}" data-k="${k}" value="${escAttr(val)}" title="${escAttr(tt)}" ${acsCan() ? '' : 'readonly'} autocomplete="off"></td>`;
 }
-function acsOff(){ return ACS.showHidden && ACS.hidden ? ACS.hidden.reduce((a, p) => a + (p.rows || []).length, 0) : 0; }
+const acsPShown = p => !ACS.showSet || ACS.showSet.has(p.id);
+function acsOff(){ return ACS.showHidden && ACS.hidden ? ACS.hidden.reduce((a, p) => a + (acsPShown(p) ? (p.rows || []).length : 0), 0) : 0; }
 function acsRowHtml(i){ return `<tr data-r="${i}" class="${ACS.sel.has(i) ? 'acs-sel' : ''}"><td class="acs-n" title="اضغط لتحديد السطر — كليك يمين للقايمة">${acsOff() + i + 1}</td>${acsVisCols().map(k => acsCellHtml(i, k)).join('')}</tr>`; }
 // السطور المخفية (المدد المتصفّية) — للعرض بس، وبعد كل مدة فاصل أصفر
 // السطور المتصفّية (للعرض بس) — وبعد كل مدة فاصل أصفر
@@ -11294,15 +11301,33 @@ function acsHiddenHtml(){
   if (!ACS.showHidden || !ACS.hidden) return ''; let n = 0, lastD = null; const vis = acsVisCols();
   const cell = (k, r) => k === 'd' ? `<td data-k="d">${escAttr(acsDateTxt(r.d))}</td>` : k === 'in' ? `<td data-k="in" class="n in" title="${escAttr(r.in && String(r.in) !== String(r.iv) ? r.in : '')}">${acsFmt(r.iv)}</td>`
     : k === 'out' ? `<td data-k="out" class="n" title="${escAttr(r.out && String(r.out) !== String(r.ov) ? r.out : '')}">${acsFmt(r.ov)}</td>` : `<td data-k="${k}">${escAttr(r[k] || '')}</td>`;
-  return ACS.hidden.map((p, pi) => (p.rows || []).map((r, ri) => { n++; if (r.d) lastD = r.d;
+  return ACS.hidden.map((p, pi) => !acsPShown(p) ? '' : (p.rows || []).map((r, ri) => { n++; if (r.d) lastD = r.d;
       return `<tr class="acs-old" data-p="${pi}" data-i="${ri}" data-fnote="${escAttr(acsColKey('note', r))}" data-fn2="${escAttr(acsColKey('n2', r))}" data-fd="${acsColKey('d', r, null, null, lastD)}" data-fin="${acsColKey('in', r, r.iv, r.ov)}" data-fout="${acsColKey('out', r, r.iv, r.ov)}" data-iv="${r.iv != null ? r.iv : ''}" data-ov="${r.ov != null ? r.ov : ''}" data-t="${escAttr(acsKey([r.note, r.n2, acsDateTxt(r.d), acsDateEdit(r.d), r.in, r.out, r.iv, r.ov].join(' ')).replace(/,/g, ''))}" data-u="${r.d || r.in || r.out || r.note || r.n2 ? 1 : 0}"><td class="acs-n">${n}</td>${vis.map(k => cell(k, r)).join('')}</tr>`; }).join('')
     + `<tr class="acs-sep"><td colspan="${vis.length + 1}">🟡 تصفية «${escAttr(p.title || '')}» · ${p.closed_at ? new Date(p.closed_at).toLocaleDateString('ar-EG') : ''}${p.closed_by ? ' — ' + escAttr(p.closed_by) : ''} · الرصيد وقتها <b style="direction:ltr;display:inline-block">${acsFmt0(p.balance) || 0}</b> <a href="javascript:acsOldOpen(${p.id})">🧾 الملخص والطباعة</a></td></tr>`).join('');
 }
+// «إظهار المتصفّى»: تختار تصفية معيّنة أو أكتر أو الكل
 async function acsToggleHidden(){
   const b = acsBook(); if (!b) return;
-  if (!ACS.showHidden && !ACS.hidden) { try { ACS.hidden = await rpcSecure('acs_hidden', { p_book: b.id }) || []; } catch (e) { alert('❌ ' + e.message); return; } }
+  if (!ACS.hidden) { try { ACS.hidden = await rpcSecure('acs_hidden', { p_book: b.id }) || []; } catch (e) { alert('❌ ' + e.message); return; } }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-  ACS.showHidden = !ACS.showHidden; acsRender();
+  ACS.hq = ''; ACS.hPick = new Set(ACS.showHidden ? ACS.hidden.filter(acsPShown).map(p => p.id) : []);
+  acsModal('👁️ إظهار المتصفّى — ' + b.name, `<input class="filter-inp" style="width:100%;margin-bottom:6px" placeholder="🔍 بحث بالتاريخ / الرصيد / اللى صفّى" oninput="ACS.hq=this.value;acsHidList()">
+    <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap"><button type="button" class="acs-mini" onclick="acsHidAll(true)">✔ الكل</button><button type="button" class="acs-mini" onclick="acsHidLast(1)">آخر تصفية</button><button type="button" class="acs-mini" onclick="acsHidLast(3)">آخر 3</button><button type="button" class="acs-mini" onclick="acsHidAll(false)">✖ ولا واحدة</button><span id="acs-hidn" style="font-size:12.5px;color:var(--text-dim);margin-inline-start:auto;align-self:center"></span></div>
+    <div id="acs-hidl" style="max-height:52vh;overflow:auto"></div>`,
+    `<button class="modal-save" onclick="acsHidApply()">👁️ إظهار المختار</button><button class="modal-cancel" onclick="closeModal('acsModal')">رجوع</button>`);
+  acsHidList();
+}
+function acsHidList(){
+  const el = document.getElementById('acs-hidl'); if (!el) return; const q = acsKey(acsDig(ACS.hq || '')).replace(/,/g, '');
+  const L = ACS.hidden.slice().reverse().filter(p => !q || acsKey([p.title, p.closed_by, acsFmt0(p.balance), p.total_in, p.total_out, p.closed_at ? new Date(p.closed_at).toLocaleDateString('ar-EG') : ''].join(' ')).replace(/,/g, '').includes(q));
+  el.innerHTML = L.length ? L.map(p => `<label class="acs-flt-i" style="border-bottom:1px solid var(--border);padding:7px 6px"><input type="checkbox" ${ACS.hPick.has(p.id) ? 'checked' : ''} onchange="acsHidSet(${p.id},this.checked)"><span><b>${escAttr(p.title || '')}</b> <small style="margin-inline-start:6px">${(p.rows || []).length} سطر</small></span><small>الرصيد ${acsFmt0(p.balance) || 0}</small></label>`).join('') : emptyBox('مفيش تصفية بالشكل ده');
+  const n = document.getElementById('acs-hidn'); if (n) n.textContent = `مختار ${ACS.hPick.size} من ${ACS.hidden.length}`;
+}
+function acsHidSet(id, on){ if (on) ACS.hPick.add(id); else ACS.hPick.delete(id); const n = document.getElementById('acs-hidn'); if (n) n.textContent = `مختار ${ACS.hPick.size} من ${ACS.hidden.length}`; }
+function acsHidAll(on){ ACS.hPick = new Set(on ? ACS.hidden.map(p => p.id) : []); acsHidList(); }
+function acsHidLast(n){ ACS.hPick = new Set(ACS.hidden.slice(-n).map(p => p.id)); acsHidList(); }
+function acsHidApply(){
+  const all = ACS.hPick.size === ACS.hidden.length; ACS.showHidden = ACS.hPick.size > 0; ACS.showSet = ACS.showHidden && !all ? new Set(ACS.hPick) : null; closeModal('acsModal'); acsRender();
   if (ACS.showHidden) { const w = document.querySelector('#sec-settle .acs-wrap'), first = document.querySelector('#acs-tb tr[data-r="0"]'); if (w && first) w.scrollTop = Math.max(0, first.offsetTop - 120); }
 }
 function acsNames(){ const b = acsBook(); const m = new Map(); ((b && b.names) || []).forEach(n => m.set(acsKey(n), n));
@@ -11311,7 +11336,7 @@ function acsRender(){
   const el = document.getElementById('acs-body'), tb = document.getElementById('acs-tabs'); if (!el) return;
   const books = (ACS.st && ACS.st.books) || [], b = acsBook();
   const cb = document.getElementById('acsCloseBtn'); if (cb) cb.style.display = acsCan() && b ? '' : 'none';
-  const hb = document.getElementById('acsHidBtn'); if (hb) { hb.style.display = b && b.closed_n ? '' : 'none'; hb.innerHTML = ACS.showHidden ? '🙈 إخفاء المتصفّى' : `👁️ إظهار المتصفّى (${b ? b.closed_n : 0})`; }
+  const hb = document.getElementById('acsHidBtn'); if (hb) { hb.style.display = b && b.closed_n ? '' : 'none'; hb.innerHTML = ACS.showHidden ? `👁️ المتصفّى (ظاهر ${ACS.hidden ? ACS.hidden.filter(acsPShown).length : 0} من ${b ? b.closed_n : 0})` : `👁️ إظهار المتصفّى (${b ? b.closed_n : 0})`; }
   tb.innerHTML = books.map((x, i) => `<button class="acs-tab ${i === ACS.bi ? 'on' : ''}" data-bi="${i}" onclick="acsPick(${i})" ondblclick="acsBookRename(${i})" title="دبل كليك لتغيير الاسم — كليك يمين للقايمة">${escAttr(x.name)}</button>`).join('')
     + (ACS.st && ACS.st.can_edit ? `<button class="acs-tab" onclick="acsBookNew()" title="دفتر جديد">＋ دفتر</button>` : '')
     + (ACS.st && (ACS.st.hidden_books || []).length ? `<span style="font-size:12px;color:var(--text-dim);margin-inline-start:6px">🙈 ${ACS.st.hidden_books.length} دفتر مخفى (كليك يمين هنا)</span>` : '');
@@ -11351,7 +11376,8 @@ function acsTotals(){
   s('acs-tin', tin); s('acs-tout', tout);
   const be = document.getElementById('acs-bal'); if (be) { be.textContent = acsFmt0(bal) || '0'; be.title = 'القيمة بالكسور: ' + (acsFmt(bal) || '0'); }
   const bx = document.getElementById('acs-balbox'); if (bx) bx.classList.toggle('neg', bal < 0);
-  let ex = 0; ACS.extras.forEach(x => { const c = acsEval(x.raw); if (c.v) ex += c.v; }); s('acs-ext', ex);
+  let ex = 0; ACS.extras.forEach(x => { const c = acsEval(x.raw); if (c.v) ex += c.v; }); s('acs-ext', ex); s('acs-exg', tout + ex);
+  const gl = document.getElementById('acs-exgl'); if (gl) gl.textContent = acsRep().labels.grand;
 }
 function acsTouch(){ if (!acsCan()) return; ACS.dirty = true; acsSaveMsg('✏️ فيه تعديل...'); clearTimeout(ACS.timer); ACS.timer = setTimeout(() => acsSave().catch(() => {}), 1500); }
 function acsSaveMsg(t, bad){ const e = document.getElementById('acs-save'); if (e) { e.textContent = t; e.style.color = bad ? '#E05555' : 'var(--text-dim)'; } }
@@ -11378,10 +11404,11 @@ async function acsSave(now){
 function acsCommit(inp){
   const i = +inp.dataset.r, k = inp.dataset.k, r = ACS.rows[i]; if (!r || !acsCan()) return;
   const txt = inp.value.trim(); let ch = false;
-  if (k === 'd') { const iso = txt ? acsParseDate(txt) : null; const dt = txt && !iso ? txt : ''; if (iso !== r.d || dt !== (r._dt || '')) ch = true; r.d = iso; r._dt = dt; }
+  if (k === 'd' && !r._dt && r.d && txt === acsDateTxt(r.d)) { /* نفس المعروض */ }
+  else if (k === 'd') { const iso = txt ? acsParseDate(txt) : null; const dt = txt && !iso ? txt : ''; if (iso !== r.d || dt !== (r._dt || '')) ch = true; r.d = iso; r._dt = dt; }
   else if (k === 'note' || k === 'n2') { if (txt !== r[k]) ch = true; r[k] = txt; }
   else { let raw = txt; const c0 = acsEval(r[k]); if (!c0.err && txt === acsFmt(c0.v)) raw = r[k]; if (raw !== r[k]) ch = true; r[k] = raw; }
-  const td = inp.parentNode; td.outerHTML = acsCellHtml(i, k);
+  const td = inp.parentNode; td.outerHTML = acsCellHtml(i, k); if (acsCsN() > 1) acsCsPaint();
   if (ch) { acsTotals(); acsTouch(); if (acsFltOn()) acsFsum(); }
 }
 function acsFocusCell(i, k){ if (i < 0) return; if (i >= ACS.rows.length - 2) acsGrow();
@@ -11391,12 +11418,17 @@ function acsGrow(){ const tb = document.getElementById('acs-tb'); if (!tb) retur
 function acsBind(){
   const tb = document.getElementById('acs-tb'), wrap = document.getElementById('acs-wrap'); if (!tb) return;
   tb.addEventListener('focusin', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-c')) return; const r = ACS.rows[+t.dataset.r], k = t.dataset.k; if (!r) return;
-    if (k === 'd') t.value = r._dt || acsDateEdit(r.d); else if (k === 'in' || k === 'out') t.value = r[k] || '';
+    if (!ACS.csKeep) { const c = { i: +t.dataset.r, k }; ACS.cs = { a: c, b: c }; acsCsPaint(); }
     if (+t.dataset.r >= ACS.rows.length - 2) acsGrow(); try { t.select(); } catch (x) {} });
   tb.addEventListener('focusout', ev => { const t = ev.target; if (t.classList && t.classList.contains('acs-c')) { acsSugClose(); acsCommit(t); } });
-  tb.addEventListener('input', ev => { const t = ev.target; if (t.classList && t.classList.contains('acs-c') && t.dataset.k === 'note') acsSugShow(t); });
+  tb.addEventListener('input', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-c')) return; t.dataset.ty = '1'; if (t.dataset.k === 'note') acsSugShow(t); });
   tb.addEventListener('mousedown', ev => { const t = ev.target;
-    if (t.classList && t.classList.contains('acs-c') && document.activeElement === t) { t.dataset.ed = '1'; return; }
+    if (t.classList && t.classList.contains('acs-c') && ev.button === 0) {
+      const c = { i: +t.dataset.r, k: t.dataset.k };
+      if (ev.shiftKey && ACS.cs && document.activeElement && document.activeElement.classList.contains('acs-c')) { ev.preventDefault(); ACS.cs.b = c; acsCsPaint(); return; }   // Shift+كليك = مدى
+      if (document.activeElement === t) { if (t.dataset.ed || t.dataset.ty) return; if (acsCsN() > 1) { ev.preventDefault(); ACS.cs = { a: c, b: c }; acsCsPaint(); ACS.cdrag = true; return; } acsEdit(t); return; }   // كليك تانى على نفس الخانة = تعديل
+      ev.preventDefault(); if (ACS.sel.size) { ACS.sel = new Set(); acsSelPaint(); } t.focus(); ACS.cdrag = true; return; }   // كليك = تحديد بس، والسحب يحدد مدى
+    if (t.classList && t.classList.contains('acs-c')) { if (ev.button === 2 && acsCsN() > 1 && acsCsCells().some(c => c.i === +t.dataset.r && c.k === t.dataset.k)) ev.preventDefault(); return; }   // كليك يمين جوه المدى ميلغيش التحديد
     // تحديد السطور من رقم السطر (Shift للمدى، Ctrl للإضافة، والسحب)
     const tr = t.closest && t.closest('tr[data-r]'); if (!tr || !t.classList.contains('acs-n') || ev.button !== 0) return; ev.preventDefault();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -11405,7 +11437,8 @@ function acsBind(){
     else if (ev.ctrlKey || ev.metaKey) { if (ACS.sel.has(i)) ACS.sel.delete(i); else ACS.sel.add(i); ACS.selA = i; }
     else { ACS.sel = new Set([i]); ACS.selA = i; }
     acsSelPaint(); ACS.drag = true; });
-  tb.addEventListener('mouseover', ev => { if (!ACS.drag || ACS.selA == null) return; const tr = ev.target.closest && ev.target.closest('tr[data-r]'); if (!tr) return;
+  tb.addEventListener('mouseover', ev => { if (ACS.cdrag && ACS.cs) { const td = ev.target.closest && ev.target.closest('tr[data-r] td[data-k]'); if (td) { const c = { i: +td.parentNode.dataset.r, k: td.dataset.k }; if (c.i !== ACS.cs.b.i || c.k !== ACS.cs.b.k) { ACS.cs.b = c; acsCsPaint(); } } return; }
+    if (!ACS.drag || ACS.selA == null) return; const tr = ev.target.closest && ev.target.closest('tr[data-r]'); if (!tr) return;
     ACS.sel = new Set(); for (let j = Math.min(ACS.selA, +tr.dataset.r); j <= Math.max(ACS.selA, +tr.dataset.r); j++) ACS.sel.add(j); acsSelPaint(); });
   tb.addEventListener('keydown', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-c')) return; const i = +t.dataset.r, k = t.dataset.k, cols = acsVisCols();
     if (document.getElementById('acs-sug')) {   // قايمة الاقتراحات مفتوحة: فوق/تحت للاختيار، Enter أو Tab ياخد المختار، Esc يقفلها
@@ -11413,6 +11446,15 @@ function acsBind(){
       if ((ev.key === 'Enter' || ev.key === 'Tab') && ACS.sugI >= 0) { t.value = ACS.sugL[ACS.sugI]; acsSugClose(); }
       else if (ev.key === 'Escape') { ev.preventDefault(); acsSugClose(); return; }
       else if (ev.key === 'Enter' || ev.key === 'Tab' || ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') acsSugClose(); }
+    const free = !t.dataset.ed && !t.dataset.ty, ctrl = ev.ctrlKey || ev.metaKey, kk = (ev.key || '').toLowerCase();
+    if (free && ev.shiftKey && ev.key.startsWith('Arrow') && ACS.cs) { ev.preventDefault(); const b = { ...ACS.cs.b };
+      if (ev.key === 'ArrowDown') b.i = acsNextVis(b.i, 1); else if (ev.key === 'ArrowUp') b.i = acsNextVis(b.i, -1);
+      else { const j = cols.indexOf(b.k) + (ev.key === 'ArrowLeft' ? 1 : -1); if (j >= 0 && j < cols.length) b.k = cols[j]; }
+      ACS.cs.b = b; acsCsPaint(); const e = tb.querySelector(`tr[data-r="${b.i}"] td[data-k="${b.k}"]`); if (e) e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); return; }
+    if (free && (ev.key === 'Delete' || (ev.key === 'Backspace' && acsCsN() > 1))) { ev.preventDefault(); acsCellsClear(); return; }
+    if (free && ctrl && (kk === 'c' || kk === 'ؤ') && acsCsN() > 1) { ev.preventDefault(); acsCellsCopy(); return; }
+    if (free && ctrl && (kk === 'x' || kk === 'ء') && acsCsN() > 1) { ev.preventDefault(); acsCellsCopy(); acsCellsClear(); return; }
+    if (free && ctrl && (kk === 'z' || kk === 'ئ') && ACS.undo) { ev.preventDefault(); acsUndo(); return; }
     if (ev.key === 'Enter' || ev.key === 'ArrowDown') { ev.preventDefault(); acsFocusCell(acsNextVis(i, 1), k); }
     else if (ev.key === 'ArrowUp') { ev.preventDefault(); acsFocusCell(acsNextVis(i, -1), k); }
     else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
@@ -11420,8 +11462,8 @@ function acsBind(){
       const all = len === 0 || (a === 0 && b === len), ltr = k === 'in' || k === 'out';
       const edge = a === b && (ltr ? (left ? a === 0 : a === len) : (left ? a === len : a === 0));
       if (!t.dataset.ed || all || edge) { const j = cols.indexOf(k) + (left ? 1 : -1); ev.preventDefault(); if (j >= 0 && j < cols.length) acsFocusCell(i, cols[j]); } }
-    else if (ev.key === 'F2') { ev.preventDefault(); t.dataset.ed = '1'; const n = t.value.length; try { t.setSelectionRange(n, n); } catch (x) {} }
-    else if (ev.key === 'Escape') { const r = ACS.rows[i]; t.value = k === 'd' ? (r._dt || acsDateEdit(r.d)) : (r[k] || ''); t.blur(); if (ACS.sel.size) { ACS.sel = new Set(); acsSelPaint(); } } });
+    else if (ev.key === 'F2') { ev.preventDefault(); acsEdit(t); const n = t.value.length; try { t.setSelectionRange(n, n); } catch (x) {} }
+    else if (ev.key === 'Escape') { const r = ACS.rows[i]; t.value = k === 'd' ? (r._dt || acsDateEdit(r.d)) : (r[k] || ''); t.blur(); ACS.cs = null; acsCsPaint(); if (ACS.sel.size) { ACS.sel = new Set(); acsSelPaint(); } } });
   // دبل كليك على أى بيان (مفتوح أو متصفّى) = فلتر عليه لوحده
   tb.addEventListener('dblclick', ev => { const t = ev.target; let key = null;
     if (t.classList && t.classList.contains('acs-c') && t.dataset.k === 'note' && t.value.trim()) { key = acsNoteKey(t.value); t.blur(); }
@@ -11432,6 +11474,7 @@ function acsBind(){
     ev.preventDefault(); acsPaste(+t.dataset.r, t.dataset.k, txt); });
   if (wrap) {
     wrap.addEventListener('contextmenu', acsCtx);
+    wrap.addEventListener('dblclick', ev => { const th = ev.target.closest && ev.target.closest('th[data-k]'); if (th && !ev.target.closest('.acs-fbtn,.acs-rz')) acsColRename(th.dataset.k); });
     wrap.addEventListener('scroll', () => { acsCtxClose(); acsSugClose(); });
     // تغيير عرض العمود بالسحب من حافة رأس العمود
     wrap.addEventListener('mousedown', ev => { const h = ev.target; if (!h.classList || !h.classList.contains('acs-rz')) return; ev.preventDefault(); ev.stopPropagation();
@@ -11443,6 +11486,37 @@ function acsBind(){
       document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); });
   }
 }
+// ── تحديد خانات زى الإكسل: كليك = تحديد، سحب أو Shift = مدى، Delete = مسح المحتوى، Ctrl+Z = تراجع
+function acsEdit(t){ if (t.dataset.ed) return; const r = ACS.rows[+t.dataset.r], k = t.dataset.k; if (!r || !acsCan()) return; t.dataset.ed = '1';
+  if (!t.dataset.ty) { if (k === 'd') t.value = r._dt || acsDateEdit(r.d); else if (k === 'in' || k === 'out') t.value = r[k] || ''; }
+  const c = { i: +t.dataset.r, k }; ACS.cs = { a: c, b: c }; acsCsPaint(); }
+function acsCsCells(){ const cs = ACS.cs, tb = document.getElementById('acs-tb'); if (!cs || !tb) return []; const cols = acsVisCols(), ja = cols.indexOf(cs.a.k), jb = cols.indexOf(cs.b.k); if (ja < 0 || jb < 0) return [];
+  const out = []; for (let i = Math.min(cs.a.i, cs.b.i); i <= Math.max(cs.a.i, cs.b.i) && i < ACS.rows.length; i++) { const tr = tb.querySelector(`tr[data-r="${i}"]`); if (!tr || tr.classList.contains('acs-hide')) continue;
+    for (let j = Math.min(ja, jb); j <= Math.max(ja, jb); j++) out.push({ i, k: cols[j], tr }); } return out; }
+function acsCsN(){ const cs = ACS.cs; if (!cs) return 0; if (cs.a.i === cs.b.i && cs.a.k === cs.b.k) return 1; return acsCsCells().length; }
+function acsCsPaint(){ const tb = document.getElementById('acs-tb'); if (!tb) return; tb.querySelectorAll('td.acs-cs').forEach(td => td.classList.remove('acs-cs'));
+  if (acsCsN() > 1) acsCsCells().forEach(c => { const td = c.tr.querySelector(`td[data-k="${c.k}"]`); if (td) td.classList.add('acs-cs'); });
+  const n = acsCsN(); let info = document.getElementById('acs-csinfo'); if (n <= 1 || !document.getElementById('sec-settle').classList.contains('active')) { if (info) info.remove(); }
+  if (n > 1) { let tin = 0, tout = 0; acsCsCells().forEach(c => { if (c.k === 'in' || c.k === 'out') { const v = Number(acsEval(ACS.rows[c.i][c.k]).v || 0); if (c.k === 'in') tin += v; else tout += v; } });
+    if (!info) { info = document.createElement('div'); info.id = 'acs-csinfo'; info.className = 'acs-csinfo'; document.body.appendChild(info); }
+    info.textContent = `▦ ${n} خانة محددة${tin ? ' · وارد ' + acsFmt(acsR(tin)) : ''}${tout ? ' · منصرف ' + acsFmt(acsR(tout)) : ''} — Delete يمسح`; } }
+function acsCsRefocus(cs){ if (!cs) return; ACS.csKeep = true; try { acsFocusCell(cs.a.i, cs.a.k); } finally { ACS.csKeep = false; } ACS.cs = cs; acsCsPaint(); }
+function acsCellsClear(){
+  if (!acsCan() || !ACS.cs) return; const cs = { a: { ...ACS.cs.a }, b: { ...ACS.cs.b } };
+  if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('acs-c')) document.activeElement.blur();   // يثبّت اللى مكتوب الأول
+  ACS.cs = cs; const cells = acsCsCells(), U = [];
+  cells.forEach(c => { const r = ACS.rows[c.i]; if (c.k === 'd') { if (r.d || r._dt) { U.push({ r, k: 'd', v: r.d, dt: r._dt || '' }); r.d = null; r._dt = ''; } } else if (r[c.k]) { U.push({ r, k: c.k, v: r[c.k] }); r[c.k] = ''; }
+    const td = c.tr.querySelector(`td[data-k="${c.k}"]`); if (td) td.outerHTML = acsCellHtml(c.i, c.k); });
+  if (U.length) { ACS.undo = U; acsTotals(); acsTouch(); if (acsFltOn()) acsFsum(); }
+  acsCsRefocus(cs); if (U.length) acsSaveMsg(`🧹 اتمسح ${U.length} خانة — Ctrl+Z يرجّعهم`);
+}
+function acsUndo(){ const U = ACS.undo; if (!U || !acsCan()) return; ACS.undo = null; const cs = ACS.cs ? { a: { ...ACS.cs.a }, b: { ...ACS.cs.b } } : null; let n = 0;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  U.forEach(u => { if (!ACS.rows.includes(u.r)) return; if (u.k === 'd') { u.r.d = u.v; u.r._dt = u.dt; } else u.r[u.k] = u.v; n++; });
+  acsRender(); acsTouch(); acsCsRefocus(cs); acsSaveMsg(`↩️ رجع ${n} خانة`); }
+function acsCellsCopy(){ const cells = acsCsCells(); if (!cells.length) return; const by = new Map(); cells.forEach(c => { if (!by.has(c.i)) by.set(c.i, []); const r = ACS.rows[c.i]; by.get(c.i).push(c.k === 'd' ? acsDateEdit(r.d) : c.k === 'in' || c.k === 'out' ? (acsEval(r[c.k]).v ?? '') : (r[c.k] || '')); });
+  const txt = [...by.values()].map(a => a.join('\t')).join('\n'), done = () => acsSaveMsg(`📋 اتنسخ ${cells.length} خانة`);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done).catch(() => {}); else { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} ta.remove(); acsCsRefocus(ACS.cs); } }
 function acsNextVis(i, step){ const tb = document.getElementById('acs-tb'); let j = i + step; while (j >= 0 && j < ACS.rows.length) { const tr = tb.querySelector(`tr[data-r="${j}"]`); if (tr && !tr.classList.contains('acs-hide')) return j; j += step; } return step > 0 ? ACS.rows.length - 1 : i; }
 // لصق من الإكسل: الخانات بتتوزع من الخانة اللى واقف عليها
 function acsPaste(i0, k0, txt){
@@ -11483,7 +11557,7 @@ function acsFltItems(k){
   const m = new Map(); const add = (r, iv, ov, effD) => { const key = acsColKey(k, r, iv, ov, effD); let o = m.get(key); if (!o) { o = { key, n: 0, out: 0, forms: {} }; m.set(key, o); } o.n++; o.out += Number(ov || 0);
     const raw = k === 'note' ? r.note : k === 'n2' ? r.n2 : null; if (raw && key && key !== '#') { const f = String(raw).trim(); o.forms[f] = (o.forms[f] || 0) + 1; } };
   const used = acsLastUsed(), eff = acsEffDates(); ACS.rows.slice(0, used).forEach((r, i) => { if (acsRowUsed(r)) add(r, acsEval(r.in).v, acsEval(r.out).v, eff[i]); });
-  let lastD = null; if (ACS.showHidden && ACS.hidden) ACS.hidden.forEach(p => (p.rows || []).forEach(r => { if (r.d) lastD = r.d; if (r.d || r.in || r.out || r.note || r.n2) add(r, r.iv, r.ov, lastD); }));
+  let lastD = null; if (ACS.showHidden && ACS.hidden) ACS.hidden.forEach(p => { if (acsPShown(p)) (p.rows || []).forEach(r => { if (r.d) lastD = r.d; if (r.d || r.in || r.out || r.note || r.n2) add(r, r.iv, r.ov, lastD); }); });
   const lbl = o => o.key === '' ? '(فاضى)' : k === 'note' && o.key === '#' ? 'أرقام (شراء)' : k === 'd' ? `${ACS_MON[+o.key.slice(5, 7) - 1]} ${o.key.slice(0, 4)}` : (k === 'in' || k === 'out') ? 'فيه رقم' : Object.keys(o.forms).sort((a, b) => o.forms[b] - o.forms[a])[0] || o.key;
   return [...m.values()].map(o => ({ ...o, label: lbl(o) })).sort((a, b) => (a.key === '' ? 1 : 0) - (b.key === '' ? 1 : 0) || (k === 'd' ? (a.key < b.key ? 1 : -1) : b.n - a.n));
 }
@@ -11517,7 +11591,7 @@ function acsRepSave(){ const b = acsBook(); if (!b || !(ACS.st && ACS.st.can_edi
 function acsViewSet(patch){ const b = acsBook(); if (!b) return; b.report = b.report || {}; b.report.view = { ...acsView(), ...patch }; acsRepSave(); }
 const acsVisCols = () => { const h = acsView().hideCols; return ACS_COLS.filter(k => !h.includes(k)); };
 const acsColLbl = k => acsRep().labels['c_' + k] || k;
-function acsEffDates(){ let last = null; if (ACS.showHidden && ACS.hidden) ACS.hidden.forEach(p => (p.rows || []).forEach(r => { if (r.d) last = r.d; })); return ACS.rows.map(r => { if (r.d) last = r.d; return last; }); }
+function acsEffDates(){ let last = null; if (ACS.showHidden && ACS.hidden) ACS.hidden.forEach(p => { if (acsPShown(p)) (p.rows || []).forEach(r => { if (r.d) last = r.d; }); }); return ACS.rows.map(r => { if (r.d) last = r.d; return last; }); }
 const acsRowUsed = r => !!(r && (r.d || r.in || r.out || r.note || r.n2 || r._dt));
 // مفتاح الفلتر لكل عمود
 function acsColKey(k, r, iv, ov, effD){
@@ -11547,17 +11621,19 @@ function acsCtx(ev){
   const cell = t.closest('td,th'), tr = t.closest('tr'), k = cell && cell.dataset.k && ACS_COLS.includes(cell.dataset.k) ? cell.dataset.k : null;
   const ri = tr && tr.dataset.r != null ? +tr.dataset.r : null, V = acsView(), can = acsCan(), b = acsBook(), items = [];
   if (document.activeElement && document.activeElement.blur && document.activeElement.classList.contains('acs-c')) document.activeElement.blur();
-  if (ri != null) { if (!ACS.sel.has(ri)) { ACS.sel = new Set([ri]); ACS.selA = ri; acsSelPaint(); }
+  const nC = acsCsN(), inC = nC > 1 && ri != null && k && acsCsCells().some(c => c.i === ri && c.k === k);
+  if (inC) { items.push([`📋 نسخ ${nC} خانة`, acsCellsCopy]); if (can) items.push([`🧹 مسح محتوى ${nC} خانة`, acsCellsClear]); items.push('-'); }
+  if (ri != null) { if (!ACS.sel.has(ri) && !inC) { ACS.sel = new Set([ri]); ACS.selA = ri; acsSelPaint(); }
     const n = ACS.sel.size, w = n > 1 ? `${n} سطور` : 'السطر';
     if (can) items.push(['➕ إدراج سطر فوق', () => acsRowsInsert(ri, 0)], ['➕ إدراج سطر تحت', () => acsRowsInsert(ri, 1)]);
     items.push([`📋 نسخ ${w}`, acsRowsCopy], [`🙈 إخفاء ${w}`, acsRowsHide]);
     if (can) items.push([`🗑️ مسح ${w}`, acsRowsDelete]); items.push('-'); }
   if (V.hideRows.length) items.push([`👁️ إظهار السطور المخفية (${V.hideRows.length})`, acsRowsShow]);
-  if (k) items.push([`🔽 فلتر على عمود «${acsColLbl(k)}»`, () => acsFltOpen(null, k)], [`🙈 إخفاء عمود «${acsColLbl(k)}»`, () => acsColHide(k)], [`↔️ عرض عمود «${acsColLbl(k)}»…`, () => acsColWidth(k)]);
+  if (k) items.push([`🔽 فلتر على عمود «${acsColLbl(k)}»`, () => acsFltOpen(null, k)], [`🙈 إخفاء عمود «${acsColLbl(k)}»`, () => acsColHide(k)], [`↔️ عرض عمود «${acsColLbl(k)}»…`, () => acsColWidth(k)], [`✏️ تغيير اسم عمود «${acsColLbl(k)}»`, () => acsColRename(k)]);
   if (Object.keys(V.widths).length) items.push(['↺ رجّع عرض الأعمدة للأصل', () => { acsViewSet({ widths: {} }); acsRender(); }]);
   V.hideCols.forEach(c => items.push([`👁️ إظهار عمود «${acsColLbl(c)}»`, () => acsColShow(c)]));
   if (acsFltOn()) items.push(['✖ إلغاء كل الفلاتر', acsFltClear]);
-  items.push('-'); if (b && b.closed_n) items.push([ACS.showHidden ? '🙈 إخفاء المتصفّى' : `👁️ إظهار المتصفّى (${b.closed_n})`, acsToggleHidden]);
+  items.push('-'); if (b && b.closed_n) items.push([`👁️ إظهار المتصفّى… (${b.closed_n})`, acsToggleHidden]); if (b && ACS.showHidden) items.push(['🙈 إخفاء المتصفّى', () => { ACS.showHidden = false; ACS.showSet = null; acsRender(); }]);
   items.push(['🖨️ طباعة…', () => acsPrintDlg()]);
   acsMenuShow(ev, items);
 }
@@ -11645,6 +11721,7 @@ function acsPrintDlgRender(){
       <div class="acs-rrow" style="flex-wrap:wrap">${ck('extras', 'الأرقام المضافة', t.summary === 'none')}${ck('sumPage', 'الملخص فى صفحة لوحده', t.summary === 'none' || !t.sheet)}</div></div>
     <div style="font-size:12px;color:var(--text-dim)">العنوان وحجم الخط والمسميات من «🎨 شكل التقرير» فى شاشة التصفية. القوالب بتتحفظ للدفتر ده.</div>`,
     `<button class="modal-save" onclick="acsPrintGo()">🖨️ اطبع</button>
+     <button class="modal-cancel" ${ACS_BTN2} onclick="acsPrevOpen()">👁️ استعراض وتعديل الشكل</button>
      ${can ? `<button class="modal-cancel" ${ACS_BTN2} onclick="acsPrintKeep(false)">💾 حفظ القالب</button><button class="modal-cancel" ${ACS_BTN2} onclick="acsPrintKeep(true)">➕ حفظ كقالب جديد</button>${L.length > 1 ? `<button class="modal-cancel" ${ACS_BTN2} onclick="acsPrintDrop()">🗑️ مسح القالب</button>` : ''}` : ''}
      <button class="modal-cancel" onclick="acsPrintBack()">رجوع</button>`);
 }
@@ -11689,7 +11766,7 @@ async function acsBookRename(i){ if (!(ACS.st && ACS.st.can_edit)) return; const
 
 // ── شكل التقرير: مسميات وعنوان واختيارات بتتحفظ لكل دفتر (ميدو يعدّل أى مسمى من شاشة التصفية)
 const ACS_LBL = { opening: 'الرصيد قبل المدة', in_h: 'الوارد', in_rest: 'وارد من غير بيان', in_total: 'إجمالى الوارد', out_h: 'المنصرف', out_total: 'إجمالى المنصرف', balance: 'الرصيد',
-  ex_h: 'أرقام مضافة', ex_total: 'الإجمالى', sum_h: 'الملخص', c_d: 'ت', c_in: 'و', c_out: 'م', c_note: 'ر', c_n2: 'ملاحظة' };
+  ex_h: 'أرقام مضافة', ex_total: 'الإجمالى', grand: 'إجمالى المنصرف + الأرقام المضافة', sum_h: 'الملخص', c_d: 'ت', c_in: 'و', c_out: 'م', c_note: 'ر', c_n2: 'ملاحظة' };
 const ACS_OPT = { n: true, qty: true, opening: true, inSec: true, font: 13 };
 function acsRep(){ const b = acsBook(), r = (b && b.report) || {}; return { title: r.title || '', labels: { ...ACS_LBL, ...(r.labels || {}) }, groups: r.groups || {}, opts: { ...ACS_OPT, ...(r.opts || {}) } }; }
 function acsRepSet(kind, key, val){
@@ -11712,15 +11789,56 @@ function acsRepOptsHtml(){
       <a href="javascript:acsRepReset()" style="color:var(--text-dim);font-size:12px;margin-inline-start:auto">↺ رجّع الأصل</a></div>`;
 }
 const acsGKey = g => g.kind === 'qty' ? '#' : g.kind === 'none' ? '' : acsKey(g.label);
-function acsSumHtml(S, noExtras, edit, mode){
-  const R = acsRep(), L = R.labels, o = R.opts, outOnly = mode === 'out';
-  const ed = (kind, key, txt) => edit && ACS.st && ACS.st.can_edit ? `<span class="acs-ed" contenteditable="true" spellcheck="false" title="اضغط وعدّل المسمى" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}" onblur="acsRepSet('${kind}','${String(key).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}',this.textContent)">${escAttr(txt)}</span>` : escAttr(txt);
+function acsSumHtml(S, noExtras, edit, mode){ const p = acsSumParts(S, noExtras, edit, mode); return p.sum + p.ex; }
+function acsSheetHtml(rows, cols, design){
+  const L = acsRep().labels; let n = rows.length; while (n > 0) { const r = rows[n - 1]; if (r.d || r.in || r.out || r.note || r.n2 || r.iv != null || r.ov != null) break; n--; }
+  let C = (cols && cols.length ? ACS_COLS.filter(k => cols.includes(k)) : ACS_COLS.slice()); if (!cols || !cols.length) C = C.filter(k => k !== 'n2' || rows.slice(0, n).some(r => r.n2));
+  const W = { d: '14%', in: '19%', out: '19%', n2: '17%' };
+  const hl = k => design ? `<span class="acs-ed" contenteditable="true" spellcheck="false" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}" onblur="parent.acsRepSet('label','c_${k}',this.textContent)">${escAttr(L['c_' + k])}</span>` : escAttr(L['c_' + k]);
+  const cell = (k, r) => k === 'd' ? `<td class="d">${escAttr(acsDateTxt(r.d))}</td>` : k === 'in' ? `<td class="n">${acsFmt(r.iv != null ? r.iv : acsEval(r.in).v)}</td>` : k === 'out' ? `<td class="n">${acsFmt(r.ov != null ? r.ov : acsEval(r.out).v)}</td>` : `<td>${escAttr(r[k] || '')}</td>`;
+  return `<table class="sh"><thead><tr>${C.map(k => `<th ${W[k] && C.length > 1 ? `style="width:${W[k]}"` : ''}>${hl(k)}</th>`).join('')}</tr></thead><tbody>` + rows.slice(0, n).map(r => `<tr>${C.map(k => cell(k, r)).join('')}</tr>`).join('') + `</tbody></table>`;
+}
+function acsPrintHtml(doc, tpl, design){
+  const S = doc.S, R = acsRep(), o = R.opts, L = R.labels, fs = Math.min(18, Math.max(10, +o.font || 13)), t = tpl || ACS_TPL0[0];
+  const title = R.title || `تسوية حسابات — ${doc.book || ''}`, per = doc.per || (S.from ? `من ${acsDateTxt(S.from)} إلى ${acsDateTxt(S.to)}` : '');
+  const P = t.summary === 'none' ? { sum: '', ex: '' } : acsSumParts(S, !t.extras, design ? 'frame' : false, t.summary === 'out' ? 'out' : null);
+  const edl = (key, txt) => design ? `<span class="acs-ed" contenteditable="true" spellcheck="false" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}" onblur="parent.acsRepSet('label','${key}',this.textContent)">${escAttr(txt)}</span>` : escAttr(txt);
+  const B = {
+    title: `<div class="hd"><h2>${design ? `<span class="acs-ed" contenteditable="true" spellcheck="false" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}" onblur="parent.acsRepSet('title',null,this.textContent)">${escAttr(title)}</span>` : escAttr(title)}</h2><div class="m">${escAttr(per)}${per ? '<br>' : ''}تاريخ الطباعة: ${new Date().toLocaleDateString('ar-EG')}</div></div>`,
+    open: t.sheet && t.opening && S.opening != null ? `<span class="bal op">${edl('opening', L.opening)}: <b>${acsFmt0(S.opening) || 0}</b></span>` : '',
+    bal: t.sheet && t.sheetBal && S.balance != null ? `<span class="bal">${acsFmt0(S.balance) || 0}</span>` : '',
+    sheet: t.sheet ? acsSheetHtml(doc.rows || [], t.cols, design) : '',
+    sum: P.sum ? `<h3>${edl('sum_h', L.sum_h)}</h3>${P.sum}` : '',
+    ex: P.ex || '' };
+  const lay = acsLayout(t), shown = lay.filter(x => B[x.id] && !x.hide);
+  const tools = x => design ? `<div class="hdl"><span class="mv" title="اسحبه على جزء تانى يبدّل مكانهم">⠿ ${ACS_BLK[x.id][0]}</span>${x.id === 'sheet' || x.id === 'title' ? '' : `<a onclick="parent.acsPrevW('${x.id}')" title="نص الصفحة / عرض كامل">↔</a>`}<a onclick="parent.acsPrevHide('${x.id}')" title="إخفاء من التقرير">✕</a></div>` : '';
+  const body = shown.map((x, i) => { const nx = shown[i + 1], pv = shown[i - 1], pair = x.w === 'h' && ((nx && nx.w === 'h') || (pv && pv.w === 'h'));
+    return (x.id === 'sum' && t.sheet && t.sumPage && !design ? '<div style="page-break-before:always"></div>' : '') + `<div class="blk ${x.w} b-${x.id}" data-b="${x.id}">${tools(x)}${x.id === 'ex' && pair ? '<h3>&nbsp;</h3>' : ''}${B[x.id]}</div>`; }).join('');
+  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${escAttr(title)}</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&display=swap" rel="stylesheet">
+<style>@page{size:A4;margin:10mm 9mm 13mm;@bottom-center{content:"صفحة " counter(page) " من " counter(pages);font-family:Cairo,Tahoma;font-size:9pt}}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-sizing:border-box}body{font-family:Cairo,Tahoma,sans-serif;color:#000;background:#fff;margin:0;font-size:${fs}px}
+.blk{vertical-align:top;margin-bottom:9px;position:relative}.blk.f{display:block;width:100%}.blk.h{display:inline-block;width:calc(50% - 6px);margin-inline-end:6px}
+.hd{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;border-bottom:2px solid #000;padding-bottom:4px}.hd h2{margin:0;font-size:${fs + 5}px;font-weight:800}.hd .m{font-size:${fs - 2}px;color:#222;text-align:left}
+.bal{display:inline-block;border:2px solid #000;padding:2px 14px;font-weight:800;font-style:italic;font-size:${fs + 1}px;direction:ltr;background:#e9e9e9}.bal.op{direction:rtl;font-style:normal;background:#fff}.bal.op b{direction:ltr;display:inline-block;font-style:italic}
+table{border-collapse:collapse;width:100%}table.sh th,table.sh td{border:1.6px solid #000;padding:2px 6px;text-align:center;font-weight:800;font-style:italic;font-size:${fs}px;line-height:1.45}
+table.sh th{background:#e9e9e9;font-style:normal}table.sh thead{display:table-header-group}td.n{direction:ltr}td.d{font-size:${fs - 2}px;font-style:normal;white-space:nowrap}
+.acs-sum td{border:1.6px solid #000;padding:3px 9px;font-size:${fs}px;font-weight:700}.acs-sum td.v{direction:ltr;text-align:left;font-weight:800;font-style:italic;white-space:nowrap}
+.acs-sum tr.h td{background:#dedede;font-weight:800}.acs-sum tr.t td{background:#efefef;font-weight:800}.acs-sum tr.b td{background:#d2d2d2;font-weight:800;font-size:${fs + 2}px}
+h3{margin:0 0 2px;font-size:${fs + 2}px}.b-sum,.b-ex{page-break-inside:avoid}tr{page-break-inside:avoid}
+${design ? `body{padding:26px 18px 18px}.blk{outline:1px dashed #b9b9b9;outline-offset:3px;margin-bottom:26px}.blk.over{outline:2px solid #c9a84c;background:#fff8e2}
+.hdl{position:absolute;top:-21px;right:0;display:flex;gap:4px;font:700 11px Cairo,Tahoma;z-index:5;direction:rtl}.hdl .mv{background:#c9a84c;color:#000;border-radius:5px 5px 0 0;padding:1px 9px;cursor:grab;user-select:none}.hdl a{background:#333;color:#fff;border-radius:5px 5px 0 0;padding:1px 8px;cursor:pointer}
+.acs-ed{border-bottom:1px dashed #c9a84c;outline:0;cursor:text}.acs-ed:focus{background:#fff3c4}` : ''}</style></head><body>${body}
+${design ? `<scr${''}ipt>let dg=null;document.querySelectorAll('.hdl .mv').forEach(h=>{h.draggable=true;h.addEventListener('dragstart',e=>{dg=h.closest('.blk').dataset.b;e.dataTransfer.setData('text/plain',dg);e.dataTransfer.effectAllowed='move';});h.addEventListener('dragend',()=>{dg=null;document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));});}); document.querySelectorAll('.blk').forEach(b=>{b.addEventListener('dragover',e=>{if(dg&&dg!==b.dataset.b){e.preventDefault();b.classList.add('over');}});b.addEventListener('dragleave',()=>b.classList.remove('over'));b.addEventListener('drop',e=>{e.preventDefault();const a=dg;dg=null;if(a&&a!==b.dataset.b)parent.acsPrevSwap(a,b.dataset.b);});});</scr${''}ipt>` : ''}</body></html>`;
+}
+function acsSumParts(S, noExtras, edit, mode){
+  const R = acsRep(), L = R.labels, o = R.opts, outOnly = mode === 'out', pfx = edit === 'frame' ? 'parent.' : '';
+  const ed = (kind, key, txt) => edit && ACS.st && ACS.st.can_edit ? `<span class="acs-ed" contenteditable="true" spellcheck="false" title="اضغط وعدّل المسمى" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}" onblur="${pfx}acsRepSet('${kind}','${String(key).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}',this.textContent)">${escAttr(txt)}</span>` : escAttr(txt);
   const row = (l, v, c) => `<tr class="${c || ''}"><td>${l}</td><td class="v">${acsFmt(v) || '0'}</td></tr>`;
   const ig = S.in_groups || [], og = S.out_groups || [], ex = S.extras || [];
   const gl = g => { const k = acsGKey(g); return ed('group', k, R.groups[k] || g.label); };
   const igSum = ig.reduce((a, g) => a + Number(g.amount || 0), 0), rest = acsR(Number(S.total_in || 0) - igSum);
   let h = `<table class="acs-sum">`;
-  if (!outOnly && o.opening && S.opening != null) h += row(ed('label', 'opening', L.opening), S.opening);
+  if (!outOnly && o.opening && S.opening != null) h += `<tr><td>${ed('label', 'opening', L.opening)}</td><td class="v" title="${acsFmt(S.opening) || 0}">${acsFmt0(S.opening) || '0'}</td></tr>`;
   if (!outOnly && o.inSec) { h += `<tr class="h"><td colspan="2">${ed('label', 'in_h', L.in_h)}</td></tr>`;
     if (ig.length) { h += ig.map(g => row('&nbsp;&nbsp;' + gl(g), g.amount)).join(''); if (rest) h += row('&nbsp;&nbsp;' + ed('label', 'in_rest', L.in_rest), rest); }
     h += row(ed('label', 'in_total', L.in_total), S.total_in, 't'); }
@@ -11728,36 +11846,38 @@ function acsSumHtml(S, noExtras, edit, mode){
   h += og.map(g => row('&nbsp;&nbsp;' + gl(g) + (o.qty && g.kind === 'qty' && g.qty != null ? ` <span style="opacity:.75;direction:ltr;display:inline-block">[${acsFmt(g.qty)}]</span>` : '') + (o.n && g.n > 1 ? ` <span style="opacity:.55;font-size:11px">(${g.n})</span>` : ''), g.amount)).join('');
   h += row(ed('label', 'out_total', L.out_total), S.total_out, 't');
   if (!outOnly && S.balance != null) h += `<tr class="b"><td>${ed('label', 'balance', L.balance)}</td><td class="v" title="${acsFmt(S.balance) || 0}">${acsFmt0(S.balance) || '0'}</td></tr>`;
-  h += `</table>`;
-  if (ex.length && !noExtras) h += `<table class="acs-sum"><tr class="h"><td colspan="2">${ed('label', 'ex_h', L.ex_h)}</td></tr>` + ex.map(x => row(escAttr(x.label || '—'), x.v)).join('') + row(ed('label', 'ex_total', L.ex_total), S.extras_total, 't') + `</table>`;
-  return h;
+  h += `</table>`; let x = '';
+  if (ex.length && !noExtras) x = `<table class="acs-sum"><tr class="h"><td colspan="2">${ed('label', 'ex_h', L.ex_h)}</td></tr>` + ex.map(e => row(escAttr(e.label || '—'), e.v)).join('') + row(ed('label', 'ex_total', L.ex_total), S.extras_total, 't')
+    + row(ed('label', 'grand', L.grand), acsR(Number(S.total_out || 0) + Number(S.extras_total || 0)), 'b') + `</table>`;
+  return { sum: h, ex: x, ed };
 }
-function acsSheetHtml(rows, cols){
-  const L = acsRep().labels; let n = rows.length; while (n > 0) { const r = rows[n - 1]; if (r.d || r.in || r.out || r.note || r.n2 || r.iv != null || r.ov != null) break; n--; }
-  let C = (cols && cols.length ? ACS_COLS.filter(k => cols.includes(k)) : ACS_COLS.slice()); if (!cols || !cols.length) C = C.filter(k => k !== 'n2' || rows.slice(0, n).some(r => r.n2));
-  const W = { d: '14%', in: '19%', out: '19%', n2: '17%' };
-  const cell = (k, r) => k === 'd' ? `<td class="d">${escAttr(acsDateTxt(r.d))}</td>` : k === 'in' ? `<td class="n">${acsFmt(r.iv != null ? r.iv : acsEval(r.in).v)}</td>` : k === 'out' ? `<td class="n">${acsFmt(r.ov != null ? r.ov : acsEval(r.out).v)}</td>` : `<td>${escAttr(r[k] || '')}</td>`;
-  return `<table class="sh"><thead><tr>${C.map(k => `<th ${W[k] && C.length > 1 ? `style="width:${W[k]}"` : ''}>${escAttr(L['c_' + k])}</th>`).join('')}</tr></thead><tbody>` + rows.slice(0, n).map(r => `<tr>${C.map(k => cell(k, r)).join('')}</tr>`).join('') + `</tbody></table>`;
+// ── ترتيب أجزاء التقرير (بيتحفظ فى القالب): كل جزء له مكان وعرض (كامل/نص) وممكن يتخفى
+const ACS_BLK = { title: ['العنوان', 'f'], open: ['رصيد أول المدة', 'h'], bal: ['خانة الرصيد', 'h'], sheet: ['الشيت', 'f'], sum: ['الملخص', 'h'], ex: ['الأرقام المضافة', 'h'] };
+function acsLayout(tpl){ const saved = Array.isArray(tpl && tpl.layout) ? tpl.layout.filter(x => x && ACS_BLK[x.id]) : [], seen = new Set(), out = [];
+  saved.forEach(x => { if (!seen.has(x.id)) { seen.add(x.id); out.push({ id: x.id, w: x.id === 'sheet' || x.id === 'title' ? 'f' : (x.w === 'f' ? 'f' : 'h'), hide: !!x.hide }); } });
+  Object.keys(ACS_BLK).forEach(id => { if (!seen.has(id)) out.push({ id, w: ACS_BLK[id][1], hide: false }); }); return out; }
+// ── استعراض التقرير وتعديل شكله (زى مصمم التقارير): اسحب جزء على جزء يبدّلوا، غيّر أى مسمى، واحفظ
+function acsPrevOpen(){ ACS.pl = acsLayout(ACS.pt); ACS.pNote = ''; acsPrevRender(); }
+function acsPrevRender(){
+  const t = { ...ACS.pt, layout: ACS.pl }, doc = acsPrintDoc(t, ACS.pD), can = ACS.st && ACS.st.can_edit;
+  const hid = ACS.pl.filter(x => x.hide);
+  acsModal('👁️ استعراض التقرير — ' + (ACS.pt.name || ''), `
+    <div style="font-size:12.5px;color:var(--text-dim);margin-bottom:6px">✏️ اضغط على أى مسمى وعدّله · اسحب الشريط الدهبى <b style="color:var(--gold)">⠿</b> بتاع أى جزء على جزء تانى يبدّلوا مكانهم · <b>↔</b> نص الصفحة/عرض كامل · <b>✕</b> إخفاء <span id="acs-pnote" style="color:#4CAF7D;font-weight:700;margin-inline-start:8px">${ACS.pNote || ''}</span></div>
+    ${hid.length ? `<div style="margin-bottom:6px;font-size:12.5px">مخفى: ${hid.map(x => `<button type="button" class="acs-mini" onclick="acsPrevShow('${x.id}')">＋ ${ACS_BLK[x.id][0]}</button>`).join(' ')}</div>` : ''}
+    <iframe id="acs-prev" style="width:100%;height:62vh;border:1px solid var(--border);border-radius:8px;background:#fff"></iframe>`,
+    `${can ? `<button class="modal-save" onclick="acsPrevSave()">💾 حفظ الشكل ده</button>` : ''}
+     <button class="modal-cancel" ${ACS_BTN2} onclick="acsPrevReset()">↺ الشكل الأصلى</button>
+     <button class="modal-cancel" ${ACS_BTN2} onclick="ACS.pt.layout=ACS.pl;acsPrintGo()">🖨️ اطبع</button>
+     <button class="modal-cancel" onclick="acsPrintDlgRender()">رجوع</button>`, true);
+  const f = document.getElementById('acs-prev'); if (f) f.srcdoc = acsPrintHtml(doc, t, true);
 }
-function acsPrintHtml(doc, tpl){
-  const S = doc.S, R = acsRep(), o = R.opts, L = R.labels, fs = Math.min(18, Math.max(10, +o.font || 13)), t = tpl || ACS_TPL0[0];
-  const title = R.title || `تسوية حسابات — ${doc.book || ''}`, per = doc.per || (S.from ? `من ${acsDateTxt(S.from)} إلى ${acsDateTxt(S.to)}` : '');
-  const sumH = t.summary === 'none' ? '' : acsSumHtml(S, !t.extras, false, t.summary === 'out' ? 'out' : null);
-  const top = [t.opening && S.opening != null ? `<span class="bal op">${escAttr(L.opening)}: <b>${acsFmt0(S.opening) || 0}</b></span>` : '', t.sheetBal && S.balance != null ? `<span class="bal">${acsFmt0(S.balance) || 0}</span>` : ''].join('');
-  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${escAttr(title)}</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&display=swap" rel="stylesheet">
-<style>@page{size:A4;margin:10mm 9mm 13mm;@bottom-center{content:"صفحة " counter(page) " من " counter(pages);font-family:Cairo,Tahoma;font-size:9pt}}
-*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font-family:Cairo,Tahoma,sans-serif;color:#000;margin:0;font-size:${fs}px}
-.hd{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;border-bottom:2px solid #000;padding-bottom:4px;margin-bottom:8px}.hd h2{margin:0;font-size:${fs + 5}px;font-weight:800}.hd .m{font-size:${fs - 2}px;color:#222;text-align:left}
-.tops{display:flex;justify-content:space-between;gap:10px;align-items:center}.bal{display:inline-block;border:2px solid #000;padding:2px 14px;font-weight:800;font-style:italic;font-size:${fs + 1}px;direction:ltr;background:#e9e9e9}.bal.op{direction:rtl;font-style:normal;background:#fff}.bal.op b{direction:ltr;display:inline-block;font-style:italic}
-table{border-collapse:collapse;width:100%}table.sh{margin-top:6px}table.sh th,table.sh td{border:1.6px solid #000;padding:2px 6px;text-align:center;font-weight:800;font-style:italic;font-size:${fs}px;line-height:1.45}
-table.sh th{background:#e9e9e9;font-style:normal}table.sh thead{display:table-header-group}td.n{direction:ltr}td.d{font-size:${fs - 2}px;font-style:normal;white-space:nowrap}
-.sumw{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}.acs-sum{margin:6px 0 10px;width:auto;min-width:46%;flex:1}.acs-sum td{border:1.6px solid #000;padding:3px 9px;font-size:${fs}px;font-weight:700}.acs-sum td.v{direction:ltr;text-align:left;font-weight:800;font-style:italic;white-space:nowrap}
-.acs-sum tr.h td{background:#dedede;font-weight:800}.acs-sum tr.t td{background:#efefef;font-weight:800}.acs-sum tr.b td{background:#d2d2d2;font-weight:800;font-size:${fs + 2}px}
-.sum{${t.sheet && t.sumPage ? 'page-break-before:always' : 'margin-top:14px'};page-break-inside:avoid}.sum h3{margin:0 0 2px;font-size:${fs + 2}px}tr{page-break-inside:avoid}</style></head><body>
-<div class="hd"><h2>${escAttr(title)}</h2><div class="m">${escAttr(per)}${per ? '<br>' : ''}تاريخ الطباعة: ${new Date().toLocaleDateString('ar-EG')}</div></div>
-${t.sheet ? `<div class="tops">${top}</div>` + acsSheetHtml(doc.rows || [], t.cols) : ''}
-${sumH ? `<div class="sum"><h3>${escAttr(L.sum_h)}</h3><div class="sumw">${sumH.replace('</table><table class="acs-sum">', '</table><table class="acs-sum" style="flex:.8;min-width:34%">')}</div></div>` : ''}</body></html>`;
-}
+function acsPrevSwap(a, b){ const i = ACS.pl.findIndex(x => x.id === a), j = ACS.pl.findIndex(x => x.id === b); if (i < 0 || j < 0) return; const x = ACS.pl[i]; ACS.pl[i] = ACS.pl[j]; ACS.pl[j] = x; ACS.pNote = ''; acsPrevRender(); }
+function acsPrevW(id){ const x = ACS.pl.find(y => y.id === id); if (!x || id === 'sheet' || id === 'title') return; x.w = x.w === 'f' ? 'h' : 'f'; ACS.pNote = ''; acsPrevRender(); }
+function acsPrevHide(id){ const x = ACS.pl.find(y => y.id === id); if (x) { x.hide = true; ACS.pNote = ''; acsPrevRender(); } }
+function acsPrevShow(id){ const x = ACS.pl.find(y => y.id === id); if (x) { x.hide = false; ACS.pNote = ''; acsPrevRender(); } }
+function acsPrevReset(){ ACS.pl = acsLayout({}); ACS.pNote = 'رجع للشكل الأصلى — اضغط «حفظ» لو عاوز تثبّته'; acsPrevRender(); }
+function acsPrevSave(){ ACS.pt.layout = ACS.pl.map(x => ({ ...x })); const L = acsTpls().map(x => ({ ...x })); L[ACS.pi] = { ...ACS.pt }; acsTplSave(L, ACS.pi); ACS.pNote = '✔ اتحفظ — ده بقى شكل القالب «' + (ACS.pt.name || '') + '»'; const n = document.getElementById('acs-pnote'); if (n) n.textContent = ACS.pNote; }
+function acsColRename(k){ if (!(ACS.st && ACS.st.can_edit)) return; const cur = acsColLbl(k), v = prompt('اسم العمود:', cur); if (v == null) return; acsRepSet('label', 'c_' + k, v); acsRender(); }
 // بيانات الطباعة: مدة متصفّية (من السيرفر) أو الشيت الحالى («اللى ظاهر» أو «كل المدة المفتوحة»)
 function acsPrintDoc(tpl, D){
   const b = acsBook(); if (D) return { book: D.period.book, per: D.period.title, rows: D.period.rows || [], S: D.summary };
@@ -11766,12 +11886,13 @@ function acsPrintDoc(tpl, D){
   else { rows = []; const tb = document.getElementById('acs-tb');
     tb.querySelectorAll('tr').forEach(tr => { if (tr.classList.contains('acs-hide') || tr.classList.contains('acs-sep')) return;
       if (tr.classList.contains('acs-old')) rows.push(ACS.hidden[+tr.dataset.p].rows[+tr.dataset.i]); else if (tr.dataset.r != null && +tr.dataset.r < used) rows.push(ev(ACS.rows[+tr.dataset.r])); });
-    const partial = acsFltOn() || acsView().hideRows.length > 0; opening = partial ? null : ACS.showHidden ? Number(b.opening || 0) : Number(b.carried || 0); }
+    const partial = acsFltOn() || acsView().hideRows.length > 0; opening = partial ? null : !ACS.showHidden ? Number(b.carried || 0) : (() => { const H = ACS.hidden, i0 = H.findIndex(acsPShown); if (i0 < 0) return Number(b.carried || 0);
+      if (!H.slice(i0).every(acsPShown)) return null; const p0 = H[i0]; return acsR(Number(p0.balance || 0) - Number(p0.total_in || 0) + Number(p0.total_out || 0)); })(); }
   const S = acsSumCalc(rows, opening, opening == null ? [] : ACS.extras);
   return { book: b.name, per: '', rows, S };
 }
 async function acsCurDoc(){ const b = acsBook(); if (!b || !b.open) return null; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); if (ACS.dirty) await acsSave(true); return rpcSecure('acs_period_get', { p_id: b.open.id }); }
-function acsModal(title, body, btns){ document.getElementById('acsModalTitle').textContent = title; document.getElementById('acsModalBody').innerHTML = body; document.getElementById('acsModalBtns').innerHTML = btns; document.getElementById('acsModal').classList.add('show'); }
+function acsModal(title, body, btns, wide){ const mb = document.querySelector('#acsModal .modal'); if (mb) mb.style.maxWidth = wide ? '940px' : '780px'; document.getElementById('acsModalTitle').textContent = title; document.getElementById('acsModalBody').innerHTML = body; document.getElementById('acsModalBtns').innerHTML = btns; document.getElementById('acsModal').classList.add('show'); }
 const ACS_BTN2 = 'style="background:transparent;border:1.5px solid rgba(201,168,76,0.4);color:var(--gold)"';
 async function acsSettle(){
   let D; try { D = await acsCurDoc(); } catch (e) { alert('❌ ' + e.message.replace(/^ACS_REV:\s*/, '')); return; } if (!D) return;
@@ -11782,7 +11903,8 @@ async function acsSettle(){
     <div style="font-size:12px;color:var(--text-dim);margin:4px 0">✏️ اضغط على أى مسمى فى الملخص (حتى أسماء البنود) وعدّله — بيتحفظ للدفتر ده وبيطلع فى الطباعة.</div>
     <div id="acs-rep-sum">${acsSumHtml(S, true, true)}</div>
     <div class="acs-ex"><div style="font-size:13px;color:var(--gold);font-weight:700;margin-bottom:6px">➕ أرقام مضافة تحت الملخص <span style="color:var(--text-dim);font-weight:400">(اسم + رقم أو =معادلة — بتتجمع وتطلع فى الطباعة)</span></div>
-      <div id="acs-exb"></div><div style="font-size:13px;margin-top:4px">الإجمالى: <b id="acs-ext" style="direction:ltr;display:inline-block;color:var(--gold)"></b></div></div>
+      <div id="acs-exb"></div><div style="font-size:13px;margin-top:4px">الإجمالى: <b id="acs-ext" style="direction:ltr;display:inline-block;color:var(--gold)"></b></div>
+      <div style="font-size:14px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border)"><span id="acs-exgl"></span>: <b id="acs-exg" style="direction:ltr;display:inline-block;color:#4CAF7D;font-size:15.5px"></b></div></div>
     <div style="font-size:12.5px;color:var(--text-dim);margin-top:8px">«تأكيد التصفية» بيخفى سطور المدة دى (زى إخفاء السطور فى الإكسل) — بتفضل محسوبة فى الرصيد، وترجع بزرار «إظهار المخفى».</div>`,
     `<button class="modal-save" ${bad || !S.n ? 'disabled style="opacity:.5"' : ''} onclick="acsCloseDo()">✅ تأكيد التصفية وإخفاء المدة</button>
      <button class="modal-cancel" ${ACS_BTN2} onclick="acsPrintDlg(null,'settle')">🖨️ طباعة…</button>
@@ -11809,7 +11931,7 @@ async function acsReopen(id){
 }
 window.addEventListener('beforeunload', ev => { if (ACS.dirty && acsCan()) { try { const b = acsBook(); fetch(`${SB}/rest/v1/rpc/acs_period_save`, { method: 'POST', keepalive: true, headers: { ...HDR, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: SESSION_TOKEN, p_id: b.open.id, p_rev: b.open.rev, p: acsPayload() }) }); } catch (e) {} ev.preventDefault(); ev.returnValue = ''; } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && ACS.dirty) acsSave().catch(() => {}); });
-document.addEventListener('mouseup', () => { ACS.drag = false; });
+document.addEventListener('mouseup', () => { ACS.drag = false; ACS.cdrag = false; });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { acsCtxClose(); acsFltClose(); } });
 
 // ════════════════════════════════════════════════════════════════
