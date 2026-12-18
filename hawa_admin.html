@@ -11351,7 +11351,8 @@ function acsTotals(){
   s('acs-tin', tin); s('acs-tout', tout);
   const be = document.getElementById('acs-bal'); if (be) { be.textContent = acsFmt0(bal) || '0'; be.title = 'القيمة بالكسور: ' + (acsFmt(bal) || '0'); }
   const bx = document.getElementById('acs-balbox'); if (bx) bx.classList.toggle('neg', bal < 0);
-  let ex = 0; ACS.extras.forEach(x => { const c = acsEval(x.raw); if (c.v) ex += c.v; }); s('acs-ext', ex);
+  let ex = 0; ACS.extras.forEach(x => { const c = acsEval(x.raw); if (c.v) ex += c.v; }); s('acs-ext', ex); s('acs-exg', tout + ex);
+  const gl = document.getElementById('acs-exgl'); if (gl) gl.textContent = acsRep().labels.grand;
 }
 function acsTouch(){ if (!acsCan()) return; ACS.dirty = true; acsSaveMsg('✏️ فيه تعديل...'); clearTimeout(ACS.timer); ACS.timer = setTimeout(() => acsSave().catch(() => {}), 1500); }
 function acsSaveMsg(t, bad){ const e = document.getElementById('acs-save'); if (e) { e.textContent = t; e.style.color = bad ? '#E05555' : 'var(--text-dim)'; } }
@@ -11689,7 +11690,7 @@ async function acsBookRename(i){ if (!(ACS.st && ACS.st.can_edit)) return; const
 
 // ── شكل التقرير: مسميات وعنوان واختيارات بتتحفظ لكل دفتر (ميدو يعدّل أى مسمى من شاشة التصفية)
 const ACS_LBL = { opening: 'الرصيد قبل المدة', in_h: 'الوارد', in_rest: 'وارد من غير بيان', in_total: 'إجمالى الوارد', out_h: 'المنصرف', out_total: 'إجمالى المنصرف', balance: 'الرصيد',
-  ex_h: 'أرقام مضافة', ex_total: 'الإجمالى', sum_h: 'الملخص', c_d: 'ت', c_in: 'و', c_out: 'م', c_note: 'ر', c_n2: 'ملاحظة' };
+  ex_h: 'أرقام مضافة', ex_total: 'الإجمالى', grand: 'إجمالى المنصرف + الأرقام المضافة', sum_h: 'الملخص', c_d: 'ت', c_in: 'و', c_out: 'م', c_note: 'ر', c_n2: 'ملاحظة' };
 const ACS_OPT = { n: true, qty: true, opening: true, inSec: true, font: 13 };
 function acsRep(){ const b = acsBook(), r = (b && b.report) || {}; return { title: r.title || '', labels: { ...ACS_LBL, ...(r.labels || {}) }, groups: r.groups || {}, opts: { ...ACS_OPT, ...(r.opts || {}) } }; }
 function acsRepSet(kind, key, val){
@@ -11720,7 +11721,7 @@ function acsSumHtml(S, noExtras, edit, mode){
   const gl = g => { const k = acsGKey(g); return ed('group', k, R.groups[k] || g.label); };
   const igSum = ig.reduce((a, g) => a + Number(g.amount || 0), 0), rest = acsR(Number(S.total_in || 0) - igSum);
   let h = `<table class="acs-sum">`;
-  if (!outOnly && o.opening && S.opening != null) h += row(ed('label', 'opening', L.opening), S.opening);
+  if (!outOnly && o.opening && S.opening != null) h += `<tr><td>${ed('label', 'opening', L.opening)}</td><td class="v" title="${acsFmt(S.opening) || 0}">${acsFmt0(S.opening) || '0'}</td></tr>`;
   if (!outOnly && o.inSec) { h += `<tr class="h"><td colspan="2">${ed('label', 'in_h', L.in_h)}</td></tr>`;
     if (ig.length) { h += ig.map(g => row('&nbsp;&nbsp;' + gl(g), g.amount)).join(''); if (rest) h += row('&nbsp;&nbsp;' + ed('label', 'in_rest', L.in_rest), rest); }
     h += row(ed('label', 'in_total', L.in_total), S.total_in, 't'); }
@@ -11729,7 +11730,8 @@ function acsSumHtml(S, noExtras, edit, mode){
   h += row(ed('label', 'out_total', L.out_total), S.total_out, 't');
   if (!outOnly && S.balance != null) h += `<tr class="b"><td>${ed('label', 'balance', L.balance)}</td><td class="v" title="${acsFmt(S.balance) || 0}">${acsFmt0(S.balance) || '0'}</td></tr>`;
   h += `</table>`;
-  if (ex.length && !noExtras) h += `<table class="acs-sum"><tr class="h"><td colspan="2">${ed('label', 'ex_h', L.ex_h)}</td></tr>` + ex.map(x => row(escAttr(x.label || '—'), x.v)).join('') + row(ed('label', 'ex_total', L.ex_total), S.extras_total, 't') + `</table>`;
+  if (ex.length && !noExtras) h += `<table class="acs-sum"><tr class="h"><td colspan="2">${ed('label', 'ex_h', L.ex_h)}</td></tr>` + ex.map(x => row(escAttr(x.label || '—'), x.v)).join('') + row(ed('label', 'ex_total', L.ex_total), S.extras_total, 't')
+    + row(ed('label', 'grand', L.grand), acsR(Number(S.total_out || 0) + Number(S.extras_total || 0)), 'b') + `</table>`;
   return h;
 }
 function acsSheetHtml(rows, cols){
@@ -11782,7 +11784,8 @@ async function acsSettle(){
     <div style="font-size:12px;color:var(--text-dim);margin:4px 0">✏️ اضغط على أى مسمى فى الملخص (حتى أسماء البنود) وعدّله — بيتحفظ للدفتر ده وبيطلع فى الطباعة.</div>
     <div id="acs-rep-sum">${acsSumHtml(S, true, true)}</div>
     <div class="acs-ex"><div style="font-size:13px;color:var(--gold);font-weight:700;margin-bottom:6px">➕ أرقام مضافة تحت الملخص <span style="color:var(--text-dim);font-weight:400">(اسم + رقم أو =معادلة — بتتجمع وتطلع فى الطباعة)</span></div>
-      <div id="acs-exb"></div><div style="font-size:13px;margin-top:4px">الإجمالى: <b id="acs-ext" style="direction:ltr;display:inline-block;color:var(--gold)"></b></div></div>
+      <div id="acs-exb"></div><div style="font-size:13px;margin-top:4px">الإجمالى: <b id="acs-ext" style="direction:ltr;display:inline-block;color:var(--gold)"></b></div>
+      <div style="font-size:14px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border)"><span id="acs-exgl"></span>: <b id="acs-exg" style="direction:ltr;display:inline-block;color:#4CAF7D;font-size:15.5px"></b></div></div>
     <div style="font-size:12.5px;color:var(--text-dim);margin-top:8px">«تأكيد التصفية» بيخفى سطور المدة دى (زى إخفاء السطور فى الإكسل) — بتفضل محسوبة فى الرصيد، وترجع بزرار «إظهار المخفى».</div>`,
     `<button class="modal-save" ${bad || !S.n ? 'disabled style="opacity:.5"' : ''} onclick="acsCloseDo()">✅ تأكيد التصفية وإخفاء المدة</button>
      <button class="modal-cancel" ${ACS_BTN2} onclick="acsPrintDlg(null,'settle')">🖨️ طباعة…</button>
