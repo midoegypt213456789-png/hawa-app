@@ -3763,7 +3763,13 @@ textarea.qt-inp{line-height:1.8;resize:vertical}
         #sec-settle .acs-t td{border:1px solid var(--border);padding:0}
         #sec-settle .acs-t td.acs-n{width:42px;text-align:center;color:var(--text-dim);font-size:11px;background:var(--dark3)}
         #sec-settle .acs-c{width:100%;box-sizing:border-box;background:transparent;border:0;outline:0;color:var(--text);font-family:'Cairo',sans-serif;font-size:14px;font-weight:700;padding:6px 8px;text-align:center}
-        #sec-settle .acs-c:focus{background:rgba(201,168,76,.12);box-shadow:inset 0 0 0 2px var(--gold)}
+        #sec-settle .acs-c{border-radius:0}
+        #sec-settle .acs-c:focus{background:transparent;box-shadow:inset 0 0 0 2px #4A90D9;caret-color:transparent;cursor:cell}
+        #sec-settle .acs-c:not([data-ed]):not([data-ty])::selection{background:transparent;color:inherit}
+        #sec-settle .acs-c[data-ed]:focus,#sec-settle .acs-c[data-ty]:focus{background:rgba(201,168,76,.12);box-shadow:inset 0 0 0 2px var(--gold);caret-color:auto;cursor:text}
+        #sec-settle .acs-c{cursor:cell}
+        #sec-settle .acs-t td.acs-cs{background:rgba(74,144,217,.24)}
+        .acs-csinfo{position:fixed;left:24px;bottom:64px;z-index:120;background:var(--dark2);border:1.5px solid #4A90D9;color:var(--text);border-radius:10px;padding:5px 12px;font-family:'Cairo',sans-serif;font-size:12.5px;font-weight:700;direction:rtl;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.5)}
         #sec-settle .acs-c[data-k="in"],#sec-settle .acs-c[data-k="out"],.acs-x{direction:ltr}
         #sec-settle .acs-c[data-k="in"]{color:#7fd6a4}
         #sec-settle .acs-c.acs-f{font-style:italic}
@@ -11211,7 +11217,7 @@ function ctNotifyLine(k){
 // ════════════════════════════════════════════════════════════════
 // 🧮 تسوية حسابات — دفاتر وارد/منصرف زى الإكسل + تصفية بملخص + مدد مخفية
 // ════════════════════════════════════════════════════════════════
-const ACS = { st: null, bi: 0, rows: [], extras: [], dirty: false, saving: false, timer: null, q: '', flt: {}, fk: null, fq: '', fItems: [], sel: new Set(), selA: null, drag: false, hidden: null, showHidden: false, stale: false, view: null };
+const ACS = { st: null, bi: 0, rows: [], extras: [], dirty: false, saving: false, timer: null, q: '', flt: {}, fk: null, fq: '', fItems: [], sel: new Set(), selA: null, drag: false, cs: null, cdrag: false, undo: null, hidden: null, showHidden: false, stale: false, view: null };
 const ACS_MON = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const acsCan = () => !!(ACS.st && ACS.st.can_edit) && !ACS.stale;
 const acsBook = () => (ACS.st && ACS.st.books && ACS.st.books[ACS.bi]) || null;
@@ -11270,7 +11276,7 @@ function acsPick(i, noSave){
   const go = () => { ACS.bi = i; const b = acsBook(); const o = b && b.open;
     ACS.rows = o ? (o.rows || []).map(r => ({ d: r.d || null, in: r.in || '', out: r.out || '', note: r.note || '', n2: r.n2 || '' })) : [];
     ACS.extras = o ? (o.extras || []).map(x => ({ label: x.label || '', raw: x.raw || '' })) : [];
-    ACS.q = ''; ACS.flt = {}; ACS.sel = new Set(); ACS.hidden = null; ACS.showHidden = false; ACS.showSet = null; acsFltClose(); acsCtxClose(); acsRender(); };
+    ACS.q = ''; ACS.flt = {}; ACS.sel = new Set(); ACS.hidden = null; ACS.showHidden = false; ACS.showSet = null; ACS.cs = null; ACS.undo = null; acsFltClose(); acsCtxClose(); acsRender(); };
   if (!noSave && ACS.dirty) { acsSave(true).then(go).catch(() => {}); } else go();
 }
 const ACS_COLS = ['d', 'in', 'out', 'note', 'n2'];
@@ -11398,10 +11404,11 @@ async function acsSave(now){
 function acsCommit(inp){
   const i = +inp.dataset.r, k = inp.dataset.k, r = ACS.rows[i]; if (!r || !acsCan()) return;
   const txt = inp.value.trim(); let ch = false;
-  if (k === 'd') { const iso = txt ? acsParseDate(txt) : null; const dt = txt && !iso ? txt : ''; if (iso !== r.d || dt !== (r._dt || '')) ch = true; r.d = iso; r._dt = dt; }
+  if (k === 'd' && !r._dt && r.d && txt === acsDateTxt(r.d)) { /* نفس المعروض */ }
+  else if (k === 'd') { const iso = txt ? acsParseDate(txt) : null; const dt = txt && !iso ? txt : ''; if (iso !== r.d || dt !== (r._dt || '')) ch = true; r.d = iso; r._dt = dt; }
   else if (k === 'note' || k === 'n2') { if (txt !== r[k]) ch = true; r[k] = txt; }
   else { let raw = txt; const c0 = acsEval(r[k]); if (!c0.err && txt === acsFmt(c0.v)) raw = r[k]; if (raw !== r[k]) ch = true; r[k] = raw; }
-  const td = inp.parentNode; td.outerHTML = acsCellHtml(i, k);
+  const td = inp.parentNode; td.outerHTML = acsCellHtml(i, k); if (acsCsN() > 1) acsCsPaint();
   if (ch) { acsTotals(); acsTouch(); if (acsFltOn()) acsFsum(); }
 }
 function acsFocusCell(i, k){ if (i < 0) return; if (i >= ACS.rows.length - 2) acsGrow();
@@ -11411,12 +11418,17 @@ function acsGrow(){ const tb = document.getElementById('acs-tb'); if (!tb) retur
 function acsBind(){
   const tb = document.getElementById('acs-tb'), wrap = document.getElementById('acs-wrap'); if (!tb) return;
   tb.addEventListener('focusin', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-c')) return; const r = ACS.rows[+t.dataset.r], k = t.dataset.k; if (!r) return;
-    if (k === 'd') t.value = r._dt || acsDateEdit(r.d); else if (k === 'in' || k === 'out') t.value = r[k] || '';
+    if (!ACS.csKeep) { const c = { i: +t.dataset.r, k }; ACS.cs = { a: c, b: c }; acsCsPaint(); }
     if (+t.dataset.r >= ACS.rows.length - 2) acsGrow(); try { t.select(); } catch (x) {} });
   tb.addEventListener('focusout', ev => { const t = ev.target; if (t.classList && t.classList.contains('acs-c')) { acsSugClose(); acsCommit(t); } });
-  tb.addEventListener('input', ev => { const t = ev.target; if (t.classList && t.classList.contains('acs-c') && t.dataset.k === 'note') acsSugShow(t); });
+  tb.addEventListener('input', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-c')) return; t.dataset.ty = '1'; if (t.dataset.k === 'note') acsSugShow(t); });
   tb.addEventListener('mousedown', ev => { const t = ev.target;
-    if (t.classList && t.classList.contains('acs-c') && document.activeElement === t) { t.dataset.ed = '1'; return; }
+    if (t.classList && t.classList.contains('acs-c') && ev.button === 0) {
+      const c = { i: +t.dataset.r, k: t.dataset.k };
+      if (ev.shiftKey && ACS.cs && document.activeElement && document.activeElement.classList.contains('acs-c')) { ev.preventDefault(); ACS.cs.b = c; acsCsPaint(); return; }   // Shift+كليك = مدى
+      if (document.activeElement === t) { if (t.dataset.ed || t.dataset.ty) return; if (acsCsN() > 1) { ev.preventDefault(); ACS.cs = { a: c, b: c }; acsCsPaint(); ACS.cdrag = true; return; } acsEdit(t); return; }   // كليك تانى على نفس الخانة = تعديل
+      ev.preventDefault(); if (ACS.sel.size) { ACS.sel = new Set(); acsSelPaint(); } t.focus(); ACS.cdrag = true; return; }   // كليك = تحديد بس، والسحب يحدد مدى
+    if (t.classList && t.classList.contains('acs-c')) { if (ev.button === 2 && acsCsN() > 1 && acsCsCells().some(c => c.i === +t.dataset.r && c.k === t.dataset.k)) ev.preventDefault(); return; }   // كليك يمين جوه المدى ميلغيش التحديد
     // تحديد السطور من رقم السطر (Shift للمدى، Ctrl للإضافة، والسحب)
     const tr = t.closest && t.closest('tr[data-r]'); if (!tr || !t.classList.contains('acs-n') || ev.button !== 0) return; ev.preventDefault();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -11425,7 +11437,8 @@ function acsBind(){
     else if (ev.ctrlKey || ev.metaKey) { if (ACS.sel.has(i)) ACS.sel.delete(i); else ACS.sel.add(i); ACS.selA = i; }
     else { ACS.sel = new Set([i]); ACS.selA = i; }
     acsSelPaint(); ACS.drag = true; });
-  tb.addEventListener('mouseover', ev => { if (!ACS.drag || ACS.selA == null) return; const tr = ev.target.closest && ev.target.closest('tr[data-r]'); if (!tr) return;
+  tb.addEventListener('mouseover', ev => { if (ACS.cdrag && ACS.cs) { const td = ev.target.closest && ev.target.closest('tr[data-r] td[data-k]'); if (td) { const c = { i: +td.parentNode.dataset.r, k: td.dataset.k }; if (c.i !== ACS.cs.b.i || c.k !== ACS.cs.b.k) { ACS.cs.b = c; acsCsPaint(); } } return; }
+    if (!ACS.drag || ACS.selA == null) return; const tr = ev.target.closest && ev.target.closest('tr[data-r]'); if (!tr) return;
     ACS.sel = new Set(); for (let j = Math.min(ACS.selA, +tr.dataset.r); j <= Math.max(ACS.selA, +tr.dataset.r); j++) ACS.sel.add(j); acsSelPaint(); });
   tb.addEventListener('keydown', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-c')) return; const i = +t.dataset.r, k = t.dataset.k, cols = acsVisCols();
     if (document.getElementById('acs-sug')) {   // قايمة الاقتراحات مفتوحة: فوق/تحت للاختيار، Enter أو Tab ياخد المختار، Esc يقفلها
@@ -11433,6 +11446,15 @@ function acsBind(){
       if ((ev.key === 'Enter' || ev.key === 'Tab') && ACS.sugI >= 0) { t.value = ACS.sugL[ACS.sugI]; acsSugClose(); }
       else if (ev.key === 'Escape') { ev.preventDefault(); acsSugClose(); return; }
       else if (ev.key === 'Enter' || ev.key === 'Tab' || ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') acsSugClose(); }
+    const free = !t.dataset.ed && !t.dataset.ty, ctrl = ev.ctrlKey || ev.metaKey, kk = (ev.key || '').toLowerCase();
+    if (free && ev.shiftKey && ev.key.startsWith('Arrow') && ACS.cs) { ev.preventDefault(); const b = { ...ACS.cs.b };
+      if (ev.key === 'ArrowDown') b.i = acsNextVis(b.i, 1); else if (ev.key === 'ArrowUp') b.i = acsNextVis(b.i, -1);
+      else { const j = cols.indexOf(b.k) + (ev.key === 'ArrowLeft' ? 1 : -1); if (j >= 0 && j < cols.length) b.k = cols[j]; }
+      ACS.cs.b = b; acsCsPaint(); const e = tb.querySelector(`tr[data-r="${b.i}"] td[data-k="${b.k}"]`); if (e) e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); return; }
+    if (free && (ev.key === 'Delete' || (ev.key === 'Backspace' && acsCsN() > 1))) { ev.preventDefault(); acsCellsClear(); return; }
+    if (free && ctrl && (kk === 'c' || kk === 'ؤ') && acsCsN() > 1) { ev.preventDefault(); acsCellsCopy(); return; }
+    if (free && ctrl && (kk === 'x' || kk === 'ء') && acsCsN() > 1) { ev.preventDefault(); acsCellsCopy(); acsCellsClear(); return; }
+    if (free && ctrl && (kk === 'z' || kk === 'ئ') && ACS.undo) { ev.preventDefault(); acsUndo(); return; }
     if (ev.key === 'Enter' || ev.key === 'ArrowDown') { ev.preventDefault(); acsFocusCell(acsNextVis(i, 1), k); }
     else if (ev.key === 'ArrowUp') { ev.preventDefault(); acsFocusCell(acsNextVis(i, -1), k); }
     else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
@@ -11440,8 +11462,8 @@ function acsBind(){
       const all = len === 0 || (a === 0 && b === len), ltr = k === 'in' || k === 'out';
       const edge = a === b && (ltr ? (left ? a === 0 : a === len) : (left ? a === len : a === 0));
       if (!t.dataset.ed || all || edge) { const j = cols.indexOf(k) + (left ? 1 : -1); ev.preventDefault(); if (j >= 0 && j < cols.length) acsFocusCell(i, cols[j]); } }
-    else if (ev.key === 'F2') { ev.preventDefault(); t.dataset.ed = '1'; const n = t.value.length; try { t.setSelectionRange(n, n); } catch (x) {} }
-    else if (ev.key === 'Escape') { const r = ACS.rows[i]; t.value = k === 'd' ? (r._dt || acsDateEdit(r.d)) : (r[k] || ''); t.blur(); if (ACS.sel.size) { ACS.sel = new Set(); acsSelPaint(); } } });
+    else if (ev.key === 'F2') { ev.preventDefault(); acsEdit(t); const n = t.value.length; try { t.setSelectionRange(n, n); } catch (x) {} }
+    else if (ev.key === 'Escape') { const r = ACS.rows[i]; t.value = k === 'd' ? (r._dt || acsDateEdit(r.d)) : (r[k] || ''); t.blur(); ACS.cs = null; acsCsPaint(); if (ACS.sel.size) { ACS.sel = new Set(); acsSelPaint(); } } });
   // دبل كليك على أى بيان (مفتوح أو متصفّى) = فلتر عليه لوحده
   tb.addEventListener('dblclick', ev => { const t = ev.target; let key = null;
     if (t.classList && t.classList.contains('acs-c') && t.dataset.k === 'note' && t.value.trim()) { key = acsNoteKey(t.value); t.blur(); }
@@ -11464,6 +11486,37 @@ function acsBind(){
       document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); });
   }
 }
+// ── تحديد خانات زى الإكسل: كليك = تحديد، سحب أو Shift = مدى، Delete = مسح المحتوى، Ctrl+Z = تراجع
+function acsEdit(t){ if (t.dataset.ed) return; const r = ACS.rows[+t.dataset.r], k = t.dataset.k; if (!r || !acsCan()) return; t.dataset.ed = '1';
+  if (!t.dataset.ty) { if (k === 'd') t.value = r._dt || acsDateEdit(r.d); else if (k === 'in' || k === 'out') t.value = r[k] || ''; }
+  const c = { i: +t.dataset.r, k }; ACS.cs = { a: c, b: c }; acsCsPaint(); }
+function acsCsCells(){ const cs = ACS.cs, tb = document.getElementById('acs-tb'); if (!cs || !tb) return []; const cols = acsVisCols(), ja = cols.indexOf(cs.a.k), jb = cols.indexOf(cs.b.k); if (ja < 0 || jb < 0) return [];
+  const out = []; for (let i = Math.min(cs.a.i, cs.b.i); i <= Math.max(cs.a.i, cs.b.i) && i < ACS.rows.length; i++) { const tr = tb.querySelector(`tr[data-r="${i}"]`); if (!tr || tr.classList.contains('acs-hide')) continue;
+    for (let j = Math.min(ja, jb); j <= Math.max(ja, jb); j++) out.push({ i, k: cols[j], tr }); } return out; }
+function acsCsN(){ const cs = ACS.cs; if (!cs) return 0; if (cs.a.i === cs.b.i && cs.a.k === cs.b.k) return 1; return acsCsCells().length; }
+function acsCsPaint(){ const tb = document.getElementById('acs-tb'); if (!tb) return; tb.querySelectorAll('td.acs-cs').forEach(td => td.classList.remove('acs-cs'));
+  if (acsCsN() > 1) acsCsCells().forEach(c => { const td = c.tr.querySelector(`td[data-k="${c.k}"]`); if (td) td.classList.add('acs-cs'); });
+  const n = acsCsN(); let info = document.getElementById('acs-csinfo'); if (n <= 1 || !document.getElementById('sec-settle').classList.contains('active')) { if (info) info.remove(); }
+  if (n > 1) { let tin = 0, tout = 0; acsCsCells().forEach(c => { if (c.k === 'in' || c.k === 'out') { const v = Number(acsEval(ACS.rows[c.i][c.k]).v || 0); if (c.k === 'in') tin += v; else tout += v; } });
+    if (!info) { info = document.createElement('div'); info.id = 'acs-csinfo'; info.className = 'acs-csinfo'; document.body.appendChild(info); }
+    info.textContent = `▦ ${n} خانة محددة${tin ? ' · وارد ' + acsFmt(acsR(tin)) : ''}${tout ? ' · منصرف ' + acsFmt(acsR(tout)) : ''} — Delete يمسح`; } }
+function acsCsRefocus(cs){ if (!cs) return; ACS.csKeep = true; try { acsFocusCell(cs.a.i, cs.a.k); } finally { ACS.csKeep = false; } ACS.cs = cs; acsCsPaint(); }
+function acsCellsClear(){
+  if (!acsCan() || !ACS.cs) return; const cs = { a: { ...ACS.cs.a }, b: { ...ACS.cs.b } };
+  if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('acs-c')) document.activeElement.blur();   // يثبّت اللى مكتوب الأول
+  ACS.cs = cs; const cells = acsCsCells(), U = [];
+  cells.forEach(c => { const r = ACS.rows[c.i]; if (c.k === 'd') { if (r.d || r._dt) { U.push({ r, k: 'd', v: r.d, dt: r._dt || '' }); r.d = null; r._dt = ''; } } else if (r[c.k]) { U.push({ r, k: c.k, v: r[c.k] }); r[c.k] = ''; }
+    const td = c.tr.querySelector(`td[data-k="${c.k}"]`); if (td) td.outerHTML = acsCellHtml(c.i, c.k); });
+  if (U.length) { ACS.undo = U; acsTotals(); acsTouch(); if (acsFltOn()) acsFsum(); }
+  acsCsRefocus(cs); if (U.length) acsSaveMsg(`🧹 اتمسح ${U.length} خانة — Ctrl+Z يرجّعهم`);
+}
+function acsUndo(){ const U = ACS.undo; if (!U || !acsCan()) return; ACS.undo = null; const cs = ACS.cs ? { a: { ...ACS.cs.a }, b: { ...ACS.cs.b } } : null; let n = 0;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  U.forEach(u => { if (!ACS.rows.includes(u.r)) return; if (u.k === 'd') { u.r.d = u.v; u.r._dt = u.dt; } else u.r[u.k] = u.v; n++; });
+  acsRender(); acsTouch(); acsCsRefocus(cs); acsSaveMsg(`↩️ رجع ${n} خانة`); }
+function acsCellsCopy(){ const cells = acsCsCells(); if (!cells.length) return; const by = new Map(); cells.forEach(c => { if (!by.has(c.i)) by.set(c.i, []); const r = ACS.rows[c.i]; by.get(c.i).push(c.k === 'd' ? acsDateEdit(r.d) : c.k === 'in' || c.k === 'out' ? (acsEval(r[c.k]).v ?? '') : (r[c.k] || '')); });
+  const txt = [...by.values()].map(a => a.join('\t')).join('\n'), done = () => acsSaveMsg(`📋 اتنسخ ${cells.length} خانة`);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done).catch(() => {}); else { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} ta.remove(); acsCsRefocus(ACS.cs); } }
 function acsNextVis(i, step){ const tb = document.getElementById('acs-tb'); let j = i + step; while (j >= 0 && j < ACS.rows.length) { const tr = tb.querySelector(`tr[data-r="${j}"]`); if (tr && !tr.classList.contains('acs-hide')) return j; j += step; } return step > 0 ? ACS.rows.length - 1 : i; }
 // لصق من الإكسل: الخانات بتتوزع من الخانة اللى واقف عليها
 function acsPaste(i0, k0, txt){
@@ -11568,7 +11621,9 @@ function acsCtx(ev){
   const cell = t.closest('td,th'), tr = t.closest('tr'), k = cell && cell.dataset.k && ACS_COLS.includes(cell.dataset.k) ? cell.dataset.k : null;
   const ri = tr && tr.dataset.r != null ? +tr.dataset.r : null, V = acsView(), can = acsCan(), b = acsBook(), items = [];
   if (document.activeElement && document.activeElement.blur && document.activeElement.classList.contains('acs-c')) document.activeElement.blur();
-  if (ri != null) { if (!ACS.sel.has(ri)) { ACS.sel = new Set([ri]); ACS.selA = ri; acsSelPaint(); }
+  const nC = acsCsN(), inC = nC > 1 && ri != null && k && acsCsCells().some(c => c.i === ri && c.k === k);
+  if (inC) { items.push([`📋 نسخ ${nC} خانة`, acsCellsCopy]); if (can) items.push([`🧹 مسح محتوى ${nC} خانة`, acsCellsClear]); items.push('-'); }
+  if (ri != null) { if (!ACS.sel.has(ri) && !inC) { ACS.sel = new Set([ri]); ACS.selA = ri; acsSelPaint(); }
     const n = ACS.sel.size, w = n > 1 ? `${n} سطور` : 'السطر';
     if (can) items.push(['➕ إدراج سطر فوق', () => acsRowsInsert(ri, 0)], ['➕ إدراج سطر تحت', () => acsRowsInsert(ri, 1)]);
     items.push([`📋 نسخ ${w}`, acsRowsCopy], [`🙈 إخفاء ${w}`, acsRowsHide]);
@@ -11876,7 +11931,7 @@ async function acsReopen(id){
 }
 window.addEventListener('beforeunload', ev => { if (ACS.dirty && acsCan()) { try { const b = acsBook(); fetch(`${SB}/rest/v1/rpc/acs_period_save`, { method: 'POST', keepalive: true, headers: { ...HDR, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: SESSION_TOKEN, p_id: b.open.id, p_rev: b.open.rev, p: acsPayload() }) }); } catch (e) {} ev.preventDefault(); ev.returnValue = ''; } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && ACS.dirty) acsSave().catch(() => {}); });
-document.addEventListener('mouseup', () => { ACS.drag = false; });
+document.addEventListener('mouseup', () => { ACS.drag = false; ACS.cdrag = false; });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { acsCtxClose(); acsFltClose(); } });
 
 // ════════════════════════════════════════════════════════════════
