@@ -3748,6 +3748,66 @@ textarea.qt-inp{line-height:1.8;resize:vertical}
       </div>
     </div>
 
+    <div class="section" id="sec-settle">
+      <style>
+        #sec-settle .acs-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+        #sec-settle .acs-chip{background:var(--dark3);border:1.5px solid var(--border);border-radius:10px;padding:5px 12px;font-size:12.5px;color:var(--text-dim);white-space:nowrap}
+        #sec-settle .acs-chip b{color:var(--text);font-size:14.5px;direction:ltr;display:inline-block;margin-inline-start:4px}
+        #sec-settle .acs-bal{background:rgba(76,175,125,.14);border-color:#4CAF7D}
+        #sec-settle .acs-bal b{color:#4CAF7D;font-size:16px}
+        #sec-settle .acs-bal.neg{background:rgba(224,85,85,.12);border-color:#E05555}
+        #sec-settle .acs-bal.neg b{color:#E05555}
+        #sec-settle .acs-wrap{flex:1;min-height:260px;overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--dark2)}
+        #sec-settle table.acs-t{border-collapse:collapse;width:100%;min-width:640px}
+        #sec-settle .acs-t th{position:sticky;top:0;z-index:2;background:var(--dark3);color:var(--gold);font-size:13px;padding:7px 6px;border:1px solid var(--border)}
+        #sec-settle .acs-t td{border:1px solid var(--border);padding:0}
+        #sec-settle .acs-t td.acs-n{width:42px;text-align:center;color:var(--text-dim);font-size:11px;background:var(--dark3)}
+        #sec-settle .acs-c{width:100%;box-sizing:border-box;background:transparent;border:0;outline:0;color:var(--text);font-family:'Cairo',sans-serif;font-size:14px;font-weight:700;padding:6px 8px;text-align:center}
+        #sec-settle .acs-c:focus{background:rgba(201,168,76,.12);box-shadow:inset 0 0 0 2px var(--gold)}
+        #sec-settle .acs-c[data-k="in"],#sec-settle .acs-c[data-k="out"],#sec-settle .acs-x{direction:ltr}
+        #sec-settle .acs-c[data-k="in"]{color:#7fd6a4}
+        #sec-settle .acs-c.acs-f{font-style:italic}
+        #sec-settle .acs-c.acs-bad{background:rgba(224,85,85,.22);color:#ff9b9b}
+        #sec-settle tr.acs-hide{display:none}
+        #sec-settle .acs-tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:8px;border-top:1px solid var(--border)}
+        #sec-settle .acs-tab{padding:6px 16px;border-radius:10px 10px 4px 4px;border:1.5px solid var(--border);background:var(--dark3);color:var(--text-dim);font-family:'Cairo',sans-serif;font-size:13px;font-weight:700;cursor:pointer}
+        #sec-settle .acs-tab.on{background:linear-gradient(135deg,var(--gold),var(--gold-light));color:var(--dark);border-color:var(--gold)}
+        #sec-settle .acs-ex{margin-top:10px;border:1px dashed var(--border);border-radius:12px;padding:10px}
+        #sec-settle .acs-ex-row{display:flex;gap:6px;margin-bottom:5px}
+        #sec-settle .acs-x{flex:1;background:var(--dark3);border:1.5px solid var(--border);border-radius:8px;padding:6px 10px;color:var(--text);font-family:'Cairo',sans-serif;font-size:13.5px;font-weight:700;outline:0;min-width:0}
+        #sec-settle .acs-x.lbl{direction:rtl;flex:1.4}
+        #sec-settle .acs-x.acs-bad{background:rgba(224,85,85,.22)}
+        .acs-sum{border-collapse:collapse;width:100%;margin:6px 0 12px}
+        .acs-sum td{border:1px solid var(--border);padding:6px 10px;font-size:14px}
+        .acs-sum td.v{direction:ltr;text-align:left;font-weight:700;white-space:nowrap}
+        .acs-sum tr.h td{background:var(--dark3);color:var(--gold);font-weight:700}
+        .acs-sum tr.t td{background:rgba(201,168,76,.12);font-weight:800}
+        .acs-sum tr.b td{background:rgba(76,175,125,.14);font-weight:800;font-size:15.5px}
+      </style>
+      <div class="page-hd">
+        <div class="page-hd-titles">
+          <div class="page-title">🧮 <span>تسوية حسابات</span></div>
+          <div class="page-sub">دفاتر وارد ومنصرف زى الإكسل — اكتب <b>=</b> قبل أى عملية (مثلاً ‎=100000*54.4‎) · «تصفية» بتطلع الملخص وتخفى المدة</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="add-btn" style="background:transparent;border:1.5px solid rgba(201,168,76,0.4);color:var(--gold)" onclick="acsReload()">🔄 تحديث</button>
+          <button class="add-btn" style="background:transparent;border:1.5px solid rgba(201,168,76,0.4);color:var(--gold)" onclick="acsOldList()">📁 المدد السابقة <span id="acs-oldn"></span></button>
+          <button class="add-btn" style="background:transparent;border:1.5px solid rgba(201,168,76,0.4);color:var(--gold)" onclick="acsPrintCur()">🖨️ طباعة</button>
+          <button class="add-btn" id="acsCloseBtn" onclick="acsSettle()">🧾 تصفية</button>
+        </div>
+      </div>
+      <div id="acs-body" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+      <div class="acs-tabs" id="acs-tabs"></div>
+    </div>
+
+    <div class="modal-overlay" id="acsModal">
+      <div class="modal" style="max-width:780px">
+        <div class="modal-title"><span id="acsModalTitle">🧾 الملخص</span><button class="modal-close" onclick="closeModal('acsModal')">✕</button></div>
+        <div id="acsModalBody"></div>
+        <div class="modal-btns" id="acsModalBtns"></div>
+      </div>
+    </div>
+
     <div class="section" id="sec-polls">
       <div class="page-hd">
         <div class="page-hd-titles">
@@ -6626,6 +6686,7 @@ function autoRefreshTick(){
     else if(sec==='fb-comments' && typeof fbcLoad === 'function') fbcLoad();
     else if(sec==='contests' && typeof ctLoad === 'function') ctLoad();
     else if(sec==='polls' && typeof vpLoad === 'function') vpLoad();
+    else if(sec==='settle' && typeof acsLoad === 'function') acsLoad();
     else if(sec==='inbox' && typeof ibLoad === 'function') ibLoad(true);
     else if(sec==='clients' && typeof loadClients === 'function') loadClients();
     else if(sec==='client-types' && typeof loadClientTypes === 'function') loadClientTypes();
@@ -6772,6 +6833,7 @@ function goTo(sec){
   else if(sec==='fb-comments')fbcLoad();
   else if(sec==='contests')ctLoad();
   else if(sec==='polls')vpLoad();
+  else if(sec==='settle')acsLoad();
   else if(sec==='inbox')ibLoad(true);
   else if(sec==='bulletins')loadBulletins();
   else if(sec==='catalog')mcLoad();
@@ -11111,6 +11173,299 @@ function ctNotifyLine(k){
   else if(k.notify_status==='sent') s += ' · ⏳ مستنيين رقمه';
   return s;
 }
+
+// ════════════════════════════════════════════════════════════════
+// 🧮 تسوية حسابات — دفاتر وارد/منصرف زى الإكسل + تصفية بملخص + مدد مخفية
+// ════════════════════════════════════════════════════════════════
+const ACS = { st: null, bi: 0, rows: [], extras: [], openingRaw: '', dirty: false, saving: false, timer: null, q: '', stale: false, view: null, old: [], oldQ: '' };
+const ACS_MON = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const acsCan = () => !!(ACS.st && ACS.st.can_edit) && !ACS.stale;
+const acsBook = () => (ACS.st && ACS.st.books && ACS.st.books[ACS.bi]) || null;
+function acsDig(s){ return String(s == null ? '' : s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/٫/g, '.').replace(/٬/g, ',').replace(/×/g, '*').replace(/÷/g, '/'); }
+function acsFmt(v){ if (v == null || v === '' || isNaN(v)) return ''; return Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+function acsKey(t){ return String(t || '').trim().replace(/\s+/g, ' ').replace(/[أإآ]/g, 'ا').replace(/ي/g, 'ى').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ى').toLowerCase(); }
+// حساب خانة: رقم أو معادلة (+ - * / وأقواس) — من غير eval
+function acsEval(raw){
+  let e = acsDig(raw).replace(/[\s,]/g, '').replace(/^=+/, '');
+  if (e === '') return { v: null, err: false, f: false };
+  if (/^-?\d+(\.\d+)?$/.test(e)) return { v: Math.round(Number(e) * 100) / 100, err: false, f: false };
+  if (e.length > 200 || !/^[0-9+\-*/().]+$/.test(e) || !/\d/.test(e) || /--/.test(e) || /\/\*/.test(e)) return { v: null, err: true, f: true };
+  let i = 0;
+  const num = () => { const m = /^(\d+(\.\d+)?|\.\d+)/.exec(e.slice(i)); if (!m) throw 0; i += m[0].length; return Number(m[0]); };
+  const fac = () => { if (e[i] === '-') { i++; return -fac(); } if (e[i] === '+') { i++; return fac(); }
+    if (e[i] === '(') { i++; const v = exp(); if (e[i] !== ')') throw 0; i++; return v; } return num(); };
+  const term = () => { let v = fac(); while (e[i] === '*' || e[i] === '/') { const o = e[i++]; const r = fac(); if (o === '/' && r === 0) throw 0; v = o === '*' ? v * r : v / r; } return v; };
+  const exp = () => { let v = term(); while (e[i] === '+' || e[i] === '-') { const o = e[i++]; const r = term(); v = o === '+' ? v + r : v - r; } return v; };
+  try { const v = exp(); if (i !== e.length || !isFinite(v)) throw 0; return { v: Math.round(v * 100) / 100, err: false, f: true }; }
+  catch (x) { return { v: null, err: true, f: true }; }
+}
+function acsIso(y, m, d){ const dt = new Date(Date.UTC(y, m - 1, d)); if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null; return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; }
+// «11/11» أو «11-11-2026» أو «11 نوفمبر» → تاريخ
+function acsParseDate(txt){
+  let t = acsDig(txt).trim(); if (!t) return null;
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t); if (m) return acsIso(+m[1], +m[2], +m[3]);
+  let d, mo, y;
+  m = /^(\d{1,2})\s*[\/\-. ]\s*(\d{1,2})(?:\s*[\/\-. ]\s*(\d{2,4}))?$/.exec(t);
+  if (m) { d = +m[1]; mo = +m[2]; y = m[3] ? +m[3] : null; }
+  else { m = /^(\d{1,2})\s*([^\d\s]+)\s*(\d{2,4})?$/.exec(t); if (!m) return null;
+    const k = acsKey(m[2]); const idx = ACS_MON.findIndex(n => acsKey(n) === k || acsKey(n).startsWith(k)); if (idx < 0) return null; d = +m[1]; mo = idx + 1; y = m[3] ? +m[3] : null; }
+  const now = new Date();
+  if (y == null) { y = now.getFullYear(); const c = acsIso(y, mo, d); if (c && new Date(c).getTime() - now.getTime() > 60 * 864e5) y--; }
+  else if (y < 100) y += 2000;
+  return acsIso(y, mo, d);
+}
+function acsDateTxt(iso){ if (!iso) return ''; const p = iso.split('-'); const y = +p[0]; return `${+p[2]} ${ACS_MON[+p[1] - 1]}` + (y !== new Date().getFullYear() ? ` ${y}` : ''); }
+function acsDateEdit(iso){ if (!iso) return ''; const p = iso.split('-'); return `${+p[2]}/${+p[1]}/${p[0]}`; }
+
+async function acsLoad(force){
+  const el = document.getElementById('acs-body'); if (!el) return;
+  if (ACS.st && !force) { acsRender(); return; }
+  if (ACS.dirty && !ACS.stale) { try { await acsSave(true); } catch (e) {} }
+  el.innerHTML = emptyBox('⏳ جارى التحميل...');
+  try { ACS.st = await rpcSecure('acs_state', {}); }
+  catch (e) { el.innerHTML = emptyBox('❌ ' + escAttr(e.message)); document.getElementById('acs-tabs').innerHTML = ''; return; }
+  ACS.stale = false; ACS.dirty = false;
+  if (ACS.bi >= (ACS.st.books || []).length) ACS.bi = 0;
+  acsPick(ACS.bi, true);
+}
+function acsReload(){ return acsLoad(true); }
+function acsPick(i, noSave){
+  const go = () => { ACS.bi = i; const b = acsBook(); const o = b && b.open;
+    ACS.rows = o ? (o.rows || []).map(r => ({ d: r.d || null, in: r.in || '', out: r.out || '', note: r.note || '' })) : [];
+    ACS.extras = o ? (o.extras || []).map(x => ({ label: x.label || '', raw: x.raw || '' })) : [];
+    ACS.openingRaw = o ? (o.opening_raw || '') : ''; ACS.q = ''; acsRender(); };
+  if (!noSave && ACS.dirty) { acsSave(true).then(go).catch(() => {}); } else go();
+}
+function acsPad(){ const need = Math.max(30, acsLastUsed() + 16); while (ACS.rows.length < need) ACS.rows.push({ d: null, in: '', out: '', note: '' }); }
+function acsLastUsed(){ for (let i = ACS.rows.length - 1; i >= 0; i--) { const r = ACS.rows[i]; if (r.d || r.in || r.out || r.note || r._dt) return i + 1; } return 0; }
+function acsCellHtml(i, k){
+  const r = ACS.rows[i]; let val = '', cls = 'acs-c', tt = '';
+  if (k === 'd') { if (r._dt) { val = r._dt; cls += ' acs-bad'; tt = 'تاريخ مش مفهوم — اكتبه زى 11/11'; } else val = acsDateTxt(r.d); }
+  else if (k === 'note') val = r.note || '';
+  else { const c = acsEval(r[k]); if (c.err) { val = r[k]; cls += ' acs-bad'; tt = 'معادلة غلط'; } else { val = acsFmt(c.v); if (c.f) { cls += ' acs-f'; tt = r[k]; } } }
+  return `<td><input class="${cls}" data-r="${i}" data-k="${k}" value="${escAttr(val)}" title="${escAttr(tt)}" ${k === 'note' ? 'list="acs-names"' : ''} ${acsCan() ? '' : 'readonly'} autocomplete="off"></td>`;
+}
+function acsRowHtml(i){ return `<tr data-r="${i}"><td class="acs-n">${i + 1}</td>${acsCellHtml(i, 'd')}${acsCellHtml(i, 'in')}${acsCellHtml(i, 'out')}${acsCellHtml(i, 'note')}</tr>`; }
+function acsNames(){ const b = acsBook(); const m = new Map(); ((b && b.names) || []).forEach(n => m.set(acsKey(n), n));
+  ACS.rows.forEach(r => { if (r.note && !/^[0-9.,]+$/.test(acsDig(r.note)) && !m.has(acsKey(r.note))) m.set(acsKey(r.note), r.note); }); return [...m.values()]; }
+function acsRender(){
+  const el = document.getElementById('acs-body'), tb = document.getElementById('acs-tabs'); if (!el) return;
+  const books = (ACS.st && ACS.st.books) || [], b = acsBook();
+  const cb = document.getElementById('acsCloseBtn'); if (cb) cb.style.display = acsCan() && b ? '' : 'none';
+  const on = document.getElementById('acs-oldn'); if (on) on.textContent = b && b.closed_n ? `(${b.closed_n})` : '';
+  tb.innerHTML = books.map((x, i) => `<button class="acs-tab ${i === ACS.bi ? 'on' : ''}" onclick="acsPick(${i})" ondblclick="acsBookRename(${i})" title="دبل كليك لتغيير الاسم">${escAttr(x.name)}</button>`).join('')
+    + (ACS.st && ACS.st.can_edit ? `<button class="acs-tab" onclick="acsBookNew()" title="دفتر جديد">＋ دفتر</button>` : '');
+  if (!b) { el.innerHTML = emptyBox('مفيش دفاتر لسه — اضغط «＋ دفتر» تحت وسمّيه (بنك / خزنة / مبيعات...)'); return; }
+  if (!b.open) { el.innerHTML = emptyBox('الدفتر ده ملوش مدة مفتوحة — اضغط تحديث'); return; }
+  acsPad();
+  el.innerHTML = `
+    <div class="acs-bar">
+      <input class="filter-inp" id="acs-q" placeholder="🔍 بحث فى البيان / التاريخ / الرقم" style="width:230px" value="${escAttr(ACS.q)}" oninput="acsFilter(this.value)">
+      <span class="acs-chip">رصيد أول المدة <input class="acs-x" id="acs-open" style="width:150px;display:inline-block;flex:none;margin-inline-start:6px;text-align:center" value="${escAttr(ACS.openingRaw)}" placeholder="0" ${acsCan() ? '' : 'readonly'} onchange="acsOpening(this)" onfocus="this.value=ACS.openingRaw" autocomplete="off"></span>
+      <span class="acs-chip">وارد <b id="acs-tin"></b></span>
+      <span class="acs-chip">منصرف <b id="acs-tout"></b></span>
+      <span class="acs-chip acs-bal" id="acs-balbox">الرصيد <b id="acs-bal"></b></span>
+      <span class="acs-chip" id="acs-fsum" style="display:none"></span>
+      <span id="acs-save" style="font-size:12px;color:var(--text-dim);margin-inline-start:auto"></span>
+    </div>
+    ${ACS.stale ? `<div style="background:rgba(224,85,85,.15);border:1px solid #E05555;border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:13px">⚠️ الشيت اتعدل من مكان تانى — <a href="javascript:acsReload()" style="color:var(--gold);font-weight:700">اضغط هنا للتحديث</a> (آخر تعديلاتك هنا مش هتتحفظ)</div>` : ''}
+    <datalist id="acs-names">${acsNames().map(n => `<option value="${escAttr(n)}">`).join('')}</datalist>
+    <div class="acs-wrap"><table class="acs-t"><thead><tr><th style="width:42px">#</th><th style="width:130px">ت — التاريخ</th><th style="width:170px">و — وارد</th><th style="width:170px">م — منصرف</th><th>ر — البيان</th></tr></thead>
+      <tbody id="acs-tb">${ACS.rows.map((r, i) => acsRowHtml(i)).join('')}</tbody></table></div>
+    <div class="acs-ex"><div style="font-size:13px;color:var(--gold);font-weight:700;margin-bottom:6px">➕ أرقام مضافة تحت الملخص <span style="color:var(--text-dim);font-weight:400">(اسم + رقم — بتتجمع وتطلع فى الملخص والطباعة)</span></div>
+      <div id="acs-exb"></div><div style="font-size:13px;margin-top:4px">الإجمالى: <b id="acs-ext" style="direction:ltr;display:inline-block;color:var(--gold)"></b></div></div>`;
+  acsExRender(); acsBind(); acsTotals(); acsOpeningShow(); if (ACS.q) acsFilter(ACS.q);
+}
+function acsOpeningShow(){ const o = document.getElementById('acs-open'); if (!o || document.activeElement === o) return; const c = acsEval(ACS.openingRaw); o.classList.toggle('acs-bad', c.err); o.value = c.err ? ACS.openingRaw : acsFmt(c.v); }
+function acsOpening(inp){ if (!acsCan()) return; ACS.openingRaw = inp.value.trim(); inp.blur(); acsOpeningShow(); acsTotals(); acsTouch(); }
+function acsTotals(){
+  let tin = 0, tout = 0; ACS.rows.forEach(r => { const a = acsEval(r.in), b = acsEval(r.out); if (a.v) tin += a.v; if (b.v) tout += b.v; });
+  const op = acsEval(ACS.openingRaw).v || 0, bal = Math.round((op + tin - tout) * 100) / 100;
+  const s = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = acsFmt(Math.round(v * 100) / 100) || '0'; };
+  s('acs-tin', tin); s('acs-tout', tout); s('acs-bal', bal);
+  const bx = document.getElementById('acs-balbox'); if (bx) bx.classList.toggle('neg', bal < 0);
+  let ex = 0; ACS.extras.forEach(x => { const c = acsEval(x.raw); if (c.v) ex += c.v; }); s('acs-ext', ex);
+}
+function acsTouch(){ if (!acsCan()) return; ACS.dirty = true; acsSaveMsg('✏️ فيه تعديل...'); clearTimeout(ACS.timer); ACS.timer = setTimeout(() => acsSave().catch(() => {}), 1500); }
+function acsSaveMsg(t, bad){ const e = document.getElementById('acs-save'); if (e) { e.textContent = t; e.style.color = bad ? '#E05555' : 'var(--text-dim)'; } }
+function acsPayload(){ const n = acsLastUsed();
+  return { opening_raw: ACS.openingRaw, rows: ACS.rows.slice(0, n).map(r => ({ d: r.d || null, in: r.in || '', out: r.out || '', note: r.note || '' })),
+           extras: ACS.extras.filter(x => (x.label || '').trim() || (x.raw || '').trim()).map(x => ({ label: x.label, raw: x.raw })) }; }
+async function acsSave(now){
+  clearTimeout(ACS.timer); const b = acsBook();
+  if (!b || !b.open || !ACS.dirty || !acsCan()) return;
+  if (ACS.saving) { ACS.again = true; if (now) { await ACS.saving; return acsSave(true); } return; }
+  const o = b.open, body = acsPayload(); ACS.dirty = false; acsSaveMsg('⏳ بيحفظ...');
+  ACS.saving = (async () => {
+    try { const j = await rpcSecure('acs_period_save', { p_id: o.id, p_rev: o.rev, p: body });
+      o.rev = j.rev; o.rows = j.rows; o.extras = j.extras; o.opening_raw = body.opening_raw; o.opening = j.opening;
+      acsSaveMsg('✔ محفوظ ' + new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })); }
+    catch (e) { ACS.dirty = true;
+      if (/ACS_REV/.test(e.message)) { ACS.stale = true; acsRender(); }
+      acsSaveMsg('❌ متحفظش: ' + e.message.replace(/^ACS_REV:\s*/, ''), true); throw e; }
+    finally { ACS.saving = false; }
+  })();
+  await ACS.saving;
+  if (ACS.again) { ACS.again = false; if (ACS.dirty) return acsSave(now); }
+}
+function acsCommit(inp){
+  const i = +inp.dataset.r, k = inp.dataset.k, r = ACS.rows[i]; if (!r || !acsCan()) return;
+  const txt = inp.value.trim(); let ch = false;
+  if (k === 'd') { const iso = txt ? acsParseDate(txt) : null; const dt = txt && !iso ? txt : ''; if (iso !== r.d || dt !== (r._dt || '')) ch = true; r.d = iso; r._dt = dt; }
+  else if (k === 'note') { if (txt !== r.note) ch = true; r.note = txt; }
+  else { let raw = txt; const c0 = acsEval(r[k]); if (!c0.err && txt === acsFmt(c0.v)) raw = r[k]; if (raw !== r[k]) ch = true; r[k] = raw; }
+  const td = inp.parentNode; td.outerHTML = acsCellHtml(i, k);
+  if (ch) { acsTotals(); acsTouch(); }
+}
+function acsFocusCell(i, k){ if (i < 0) return; if (i >= ACS.rows.length - 2) acsGrow();
+  const e = document.querySelector(`#acs-tb .acs-c[data-r="${i}"][data-k="${k}"]`); if (e) { e.focus(); try { e.select(); } catch (x) {} } }
+function acsGrow(){ const tb = document.getElementById('acs-tb'); if (!tb) return; const from = ACS.rows.length; for (let j = 0; j < 20; j++) ACS.rows.push({ d: null, in: '', out: '', note: '' });
+  tb.insertAdjacentHTML('beforeend', ACS.rows.slice(from).map((r, j) => acsRowHtml(from + j)).join('')); }
+function acsBind(){
+  const tb = document.getElementById('acs-tb'); if (!tb) return;
+  tb.addEventListener('focusin', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-c')) return; const r = ACS.rows[+t.dataset.r], k = t.dataset.k; if (!r) return;
+    if (k === 'd') t.value = r._dt || acsDateEdit(r.d); else if (k !== 'note') t.value = r[k] || '';
+    if (+t.dataset.r >= ACS.rows.length - 2) acsGrow(); try { t.select(); } catch (x) {} });
+  tb.addEventListener('focusout', ev => { const t = ev.target; if (t.classList && t.classList.contains('acs-c')) acsCommit(t); });
+  tb.addEventListener('keydown', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-c')) return; const i = +t.dataset.r, k = t.dataset.k;
+    if (ev.key === 'Enter' || ev.key === 'ArrowDown') { ev.preventDefault(); acsFocusCell(acsNextVis(i, 1), k); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); acsFocusCell(acsNextVis(i, -1), k); }
+    else if (ev.key === 'Escape') { const r = ACS.rows[i]; t.value = k === 'd' ? (r._dt || acsDateEdit(r.d)) : (r[k] || ''); t.blur(); } });
+  tb.addEventListener('dblclick', ev => { const t = ev.target; if (t.classList && t.classList.contains('acs-c') && t.dataset.k === 'note' && t.value.trim()) { const q = document.getElementById('acs-q'); const v = t.value.trim(); t.blur(); q.value = v; acsFilter(v); } });
+  tb.addEventListener('paste', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-c') || !acsCan()) return;
+    const txt = (ev.clipboardData || window.clipboardData).getData('text') || ''; if (!/[\t\n]/.test(txt.replace(/\r?\n$/, ''))) return;
+    ev.preventDefault(); acsPaste(+t.dataset.r, t.dataset.k, txt); });
+}
+function acsNextVis(i, step){ const tb = document.getElementById('acs-tb'); let j = i + step; while (j >= 0 && j < ACS.rows.length) { const tr = tb.querySelector(`tr[data-r="${j}"]`); if (tr && !tr.classList.contains('acs-hide')) return j; j += step; } return step > 0 ? ACS.rows.length - 1 : i; }
+// لصق من الإكسل: الخانات بتتوزع من الخانة اللى واقف عليها
+function acsPaste(i0, k0, txt){
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const cols = ['d', 'in', 'out', 'note'], c0 = cols.indexOf(k0); const lines = txt.replace(/\r/g, '').replace(/\n$/, '').split('\n');
+  if (lines.length > 3000) { alert('اللصق أكبر من 3000 سطر'); return; }
+  while (ACS.rows.length < i0 + lines.length + 5) ACS.rows.push({ d: null, in: '', out: '', note: '' });
+  let M = lines.map(ln => ln.split('\t')); const W = Math.max(...M.map(a => a.length));
+  if (W > cols.length - c0) { const keep = []; for (let c = 0; c < W; c++) if (M.some(a => (a[c] || '').trim())) keep.push(c); M = M.map(a => keep.map(c => a[c] || '')); }
+  M.forEach((cells, li) => { const r = ACS.rows[i0 + li]; cells.forEach((cell, ci) => { const k = cols[c0 + ci]; if (!k) return; const v = cell.trim();
+    if (k === 'd') { const iso = v ? acsParseDate(v) : null; r.d = iso; r._dt = v && !iso ? v : ''; } else r[k] = v; }); });
+  acsRender(); acsTouch();
+}
+function acsFilter(q){
+  ACS.q = q || ''; const k = acsKey(acsDig(ACS.q)).replace(/,/g, ''); const tb = document.getElementById('acs-tb'); if (!tb) return; let n = 0, tin = 0, tout = 0;
+  const used = acsLastUsed();
+  ACS.rows.forEach((r, i) => { const tr = tb.querySelector(`tr[data-r="${i}"]`); if (!tr) return; let ok = true;
+    if (k) { const a = acsEval(r.in), b = acsEval(r.out);
+      const hay = acsKey([r.note, acsDateTxt(r.d), acsDateEdit(r.d), r.in, r.out, a.v, b.v].join(' ')).replace(/,/g, ''); ok = i < used && hay.includes(k);
+      if (ok) { n++; if (a.v) tin += a.v; if (b.v) tout += b.v; } }
+    tr.classList.toggle('acs-hide', !ok); });
+  const fs = document.getElementById('acs-fsum'); if (fs) { fs.style.display = k ? '' : 'none'; fs.innerHTML = k ? `🔍 ${n} سطر · وارد <b>${acsFmt(tin) || 0}</b> · منصرف <b>${acsFmt(tout) || 0}</b> <a href="javascript:void(0)" onclick="document.getElementById('acs-q').value='';acsFilter('')" style="color:var(--gold);margin-inline-start:6px">✕ إلغاء</a>` : ''; }
+}
+function acsExRowHtml(i){ const x = ACS.extras[i], c = acsEval(x.raw);
+  return `<div class="acs-ex-row"><input class="acs-x lbl" placeholder="الاسم (مثلاً: بنك القاهرة)" value="${escAttr(x.label)}" ${acsCan() ? '' : 'readonly'} onchange="acsExSet(${i},'label',this.value)">
+      <input class="acs-x ${c.err ? 'acs-bad' : ''}" placeholder="الرقم أو =معادلة" value="${escAttr(c.err ? x.raw : acsFmt(c.v))}" title="${escAttr(c.f ? x.raw : '')}" ${acsCan() ? '' : 'readonly'} onfocus="this.value=ACS.extras[${i}].raw" onchange="acsExSet(${i},'raw',this.value)" onblur="acsExBlur(${i},this)" autocomplete="off"></div>`; }
+function acsExRender(){
+  const el = document.getElementById('acs-exb'); if (!el) return;
+  if (!ACS.extras.length || (ACS.extras[ACS.extras.length - 1].label || ACS.extras[ACS.extras.length - 1].raw)) ACS.extras.push({ label: '', raw: '' });
+  el.innerHTML = ACS.extras.map((x, i) => acsExRowHtml(i)).join('');
+}
+function acsExSet(i, k, v){ if (!acsCan()) return; ACS.extras[i][k] = v.trim(); acsTotals(); acsTouch();
+  const last = ACS.extras[ACS.extras.length - 1]; if (last.label || last.raw) { ACS.extras.push({ label: '', raw: '' }); const el = document.getElementById('acs-exb'); if (el) el.insertAdjacentHTML('beforeend', acsExRowHtml(ACS.extras.length - 1)); } }
+function acsExBlur(i, inp){ const x = ACS.extras[i]; if (!x) return; const c = acsEval(x.raw); inp.classList.toggle('acs-bad', c.err); inp.value = c.err ? x.raw : acsFmt(c.v); inp.title = c.f ? x.raw : ''; }
+
+async function acsBookNew(){ const name = (prompt('اسم الدفتر الجديد (مثلاً: بنك / خزنة / مبيعات):') || '').trim(); if (!name) return;
+  try { if (ACS.dirty) await acsSave(true); const j = await rpcSecure('acs_book_save', { p: { name } }); await acsLoad(true); const i = ACS.st.books.findIndex(b => b.id === j.id); if (i >= 0) acsPick(i, true); }
+  catch (e) { alert('❌ ' + e.message); } }
+async function acsBookRename(i){ if (!(ACS.st && ACS.st.can_edit)) return; const b = ACS.st.books[i]; if (!b) return; const name = (prompt('اسم الدفتر:', b.name) || '').trim(); if (!name || name === b.name) return;
+  try { await rpcSecure('acs_book_save', { p: { id: b.id, name } }); b.name = name; acsRender(); } catch (e) { alert('❌ ' + e.message); } }
+
+function acsSumHtml(S){
+  const row = (l, v, c) => `<tr class="${c || ''}"><td>${l}</td><td class="v">${acsFmt(v) || '0'}</td></tr>`;
+  const ig = S.in_groups || [], og = S.out_groups || [], ex = S.extras || [];
+  const igSum = ig.reduce((a, g) => a + Number(g.amount || 0), 0), rest = Math.round((Number(S.total_in || 0) - igSum) * 100) / 100;
+  let h = `<table class="acs-sum">` + row('رصيد أول المدة', S.opening);
+  h += `<tr class="h"><td colspan="2">الوارد</td></tr>`;
+  if (ig.length) { h += ig.map(g => row('&nbsp;&nbsp;' + escAttr(g.label), g.amount)).join(''); if (rest) h += row('&nbsp;&nbsp;وارد من غير بيان', rest); }
+  h += row('إجمالى الوارد', S.total_in, 't');
+  h += `<tr class="h"><td colspan="2">المنصرف</td></tr>`;
+  h += og.map(g => row('&nbsp;&nbsp;' + escAttr(g.label) + (g.kind === 'qty' && g.qty != null ? ` <span style="opacity:.75;direction:ltr;display:inline-block">[${acsFmt(g.qty)}]</span>` : '') + (g.n > 1 ? ` <span style="opacity:.55;font-size:11px">(${g.n})</span>` : ''), g.amount)).join('');
+  h += row('إجمالى المنصرف', S.total_out, 't');
+  h += row('الرصيد', S.balance, 'b') + `</table>`;
+  if (ex.length) h += `<table class="acs-sum"><tr class="h"><td colspan="2">أرقام مضافة</td></tr>` + ex.map(x => row(escAttr(x.label || '—'), x.v)).join('') + row('الإجمالى', S.extras_total, 't') + `</table>`;
+  return h;
+}
+function acsSheetHtml(rows){
+  let n = rows.length; while (n > 0) { const r = rows[n - 1]; if (r.d || r.in || r.out || r.note) break; n--; }
+  return `<table class="sh"><tr><th style="width:17%">ت</th><th style="width:21%">و</th><th style="width:21%">م</th><th>ر</th></tr>` + rows.slice(0, n).map(r => {
+    const a = r.iv != null ? r.iv : acsEval(r.in).v, b = r.ov != null ? r.ov : acsEval(r.out).v;
+    return `<tr><td>${escAttr(acsDateTxt(r.d))}</td><td class="n">${acsFmt(a)}</td><td class="n">${acsFmt(b)}</td><td>${escAttr(r.note || '')}</td></tr>`; }).join('') + `</table>`;
+}
+function acsPrintDoc(D, withSheet){
+  const p = D.period, S = D.summary; const w = window.open('', '_blank'); if (!w) { alert('المتصفح منع نافذة الطباعة — اسمح بالنوافذ المنبثقة'); return; }
+  const title = `تسوية حسابات — ${p.book || ''}`; const per = p.title || (S.from ? `من ${acsDateTxt(S.from)} إلى ${acsDateTxt(S.to)}` : 'مدة مفتوحة');
+  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${escAttr(title)}</title><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&display=swap" rel="stylesheet">
+<style>@page{size:A4;margin:12mm 10mm 14mm;@bottom-center{content:"صفحة " counter(page) " من " counter(pages);font-family:Cairo,Tahoma;font-size:9pt}}
+body{font-family:Cairo,Tahoma,sans-serif;color:#000;margin:0;font-size:12px}h2{margin:0 0 2px;font-size:17px}.m{font-size:11px;color:#333;margin-bottom:8px}
+table{border-collapse:collapse;width:100%}table.sh th,table.sh td{border:1.5px solid #000;padding:3px 6px;text-align:center;font-weight:700;font-size:12.5px}table.sh th{background:#eee}
+td.n{direction:ltr}.acs-sum{margin:8px 0 12px;width:70%}.acs-sum td{border:1.5px solid #000;padding:4px 8px;font-size:13px}.acs-sum td.v{direction:ltr;text-align:left;font-weight:800;white-space:nowrap}
+.acs-sum tr.h td{background:#e4e4e4;font-weight:800}.acs-sum tr.t td{background:#f1f1f1;font-weight:800}.acs-sum tr.b td{background:#dcdcdc;font-weight:800;font-size:15px}
+.sum{${withSheet ? 'page-break-before:always' : ''}}tr{page-break-inside:avoid}</style></head><body>
+<h2>🧮 ${escAttr(title)}</h2><div class="m">${escAttr(per)}${p.closed_at ? ` · اتصفّت ${new Date(p.closed_at).toLocaleDateString('ar-EG')}${p.closed_by ? ' — ' + escAttr(p.closed_by) : ''}` : ' · (لسه مفتوحة)'} · تاريخ الطباعة: ${new Date().toLocaleString('ar-EG')}</div>
+${withSheet ? `<div class="m">رصيد أول المدة: <b style="direction:ltr;display:inline-block">${acsFmt(S.opening) || 0}</b></div>` + acsSheetHtml(p.rows || []) : ''}
+<div class="sum"><h2 style="font-size:15px;margin-top:6px">الملخص</h2>${acsSumHtml(S)}</div></body></html>`);
+  w.document.close(); setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 800);
+}
+async function acsCurDoc(){ const b = acsBook(); if (!b || !b.open) return null; if (ACS.dirty) await acsSave(true); return rpcSecure('acs_period_get', { p_id: b.open.id }); }
+async function acsPrintCur(){ try { const D = await acsCurDoc(); if (D) acsPrintDoc(D, true); } catch (e) { alert('❌ ' + e.message.replace(/^ACS_REV:\s*/, '')); } }
+function acsModal(title, body, btns){ document.getElementById('acsModalTitle').textContent = title; document.getElementById('acsModalBody').innerHTML = body; document.getElementById('acsModalBtns').innerHTML = btns; document.getElementById('acsModal').classList.add('show'); }
+const ACS_BTN2 = 'style="background:transparent;border:1.5px solid rgba(201,168,76,0.4);color:var(--gold)"';
+async function acsSettle(){
+  let D; try { D = await acsCurDoc(); } catch (e) { alert('❌ ' + e.message.replace(/^ACS_REV:\s*/, '')); return; } if (!D) return;
+  ACS.view = D; const S = D.summary; const bad = Number(S.bad || 0);
+  acsModal('🧾 تصفية — ' + (D.period.book || ''), `<div style="font-size:13px;color:var(--text-dim);margin-bottom:6px">${S.from ? `من <b>${acsDateTxt(S.from)}</b> إلى <b>${acsDateTxt(S.to)}</b> · ` : ''}${S.n || 0} سطر</div>
+    ${bad ? `<div style="background:rgba(224,85,85,.15);border:1px solid #E05555;border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:13px">⚠️ فيه ${bad} خانة معادلتها غلط (باللون الأحمر) — صلّحها قبل التصفية</div>` : ''}
+    ${acsSumHtml(S)}
+    <div style="font-size:12.5px;color:var(--text-dim)">«تأكيد التصفية» بيقفل المدة ويخفيها (تلاقيها فى «المدد السابقة» بملخصها)، والدفتر يبدأ مدة جديدة برصيد أول المدة = الرصيد ده وتقدر تغيّره.</div>`,
+    `<button class="modal-save" ${bad || !S.n ? 'disabled style="opacity:.5"' : ''} onclick="acsCloseDo()">✅ تأكيد التصفية وإخفاء المدة</button>
+     <button class="modal-cancel" ${ACS_BTN2} onclick="acsPrintDoc(ACS.view,false)">🖨️ الملخص</button>
+     <button class="modal-cancel" ${ACS_BTN2} onclick="acsPrintDoc(ACS.view,true)">🖨️ الشيت + الملخص</button>
+     <button class="modal-cancel" onclick="closeModal('acsModal')">رجوع</button>`);
+}
+async function acsCloseDo(){
+  const D = ACS.view; if (!D) return; if (!confirm('تأكيد تصفية المدة دى وإخفاءها؟')) return;
+  try { await rpcSecure('acs_period_close', { p_id: D.period.id, p_rev: D.period.rev, p_title: null }); closeModal('acsModal'); await acsLoad(true); alert('✅ اتصفّت — المدة اتنقلت لـ «المدد السابقة» والدفتر بدأ مدة جديدة'); }
+  catch (e) { alert('❌ ' + e.message.replace(/^ACS_REV:\s*/, '')); }
+}
+async function acsOldList(){
+  const b = acsBook(); if (!b) return;
+  try { ACS.old = await rpcSecure('acs_periods_list', { p_book: b.id }) || []; } catch (e) { alert('❌ ' + e.message); return; }
+  ACS.oldQ = ''; acsModal('📁 المدد السابقة — ' + b.name, `<input class="filter-inp" style="width:100%;margin-bottom:8px" placeholder="🔍 بحث بالتاريخ / الرقم / اللى صفّى" oninput="ACS.oldQ=this.value;acsOldRender()"><div id="acs-oldb"></div>`,
+    `<button class="modal-cancel" onclick="closeModal('acsModal')">إغلاق</button>`); acsOldRender();
+}
+function acsOldRender(){
+  const el = document.getElementById('acs-oldb'); if (!el) return; const k = acsKey(acsDig(ACS.oldQ)).replace(/,/g, '');
+  const L = ACS.old.filter(p => !k || acsKey([p.title, p.closed_by, p.total_in, p.total_out, p.balance, acsDateTxt(p.from), acsDateTxt(p.to)].join(' ')).includes(k));
+  el.innerHTML = L.length ? L.map(p => `<div onclick="acsOldOpen(${p.id})" style="cursor:pointer;border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:7px;background:var(--dark3)">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${escAttr(p.title || '')}</b><span style="font-size:11.5px;color:var(--text-dim)">اتصفّت ${p.closed_at ? new Date(p.closed_at).toLocaleDateString('ar-EG') : ''}${p.closed_by ? ' — ' + escAttr(p.closed_by) : ''}</span></div>
+      <div style="font-size:12.5px;color:var(--text-dim);margin-top:3px">وارد <b style="color:var(--text);direction:ltr;display:inline-block">${acsFmt(p.total_in) || 0}</b> · منصرف <b style="color:var(--text);direction:ltr;display:inline-block">${acsFmt(p.total_out) || 0}</b> · الرصيد <b style="color:#4CAF7D;direction:ltr;display:inline-block">${acsFmt(p.balance) || 0}</b> · ${p.n || 0} سطر</div></div>`).join('')
+    : emptyBox(ACS.old.length ? 'مفيش نتيجة للبحث' : 'مفيش مدد متصفّية لسه فى الدفتر ده');
+}
+async function acsOldOpen(id){
+  let D; try { D = await rpcSecure('acs_period_get', { p_id: id }); } catch (e) { alert('❌ ' + e.message); return; }
+  ACS.view = D; const p = D.period;
+  acsModal('📁 ' + (p.title || '') + ' — ' + (p.book || ''), `${acsSumHtml(D.summary)}
+    <details><summary style="cursor:pointer;color:var(--gold);font-weight:700;margin-bottom:6px">📄 سطور الشيت (${D.summary.n || 0})</summary>
+    <div style="max-height:320px;overflow:auto;border:1px solid var(--border);border-radius:10px"><table class="acs-sum" style="margin:0"><tr class="h"><td>ت</td><td>و</td><td>م</td><td>ر</td></tr>${(p.rows || []).map(r => `<tr><td>${escAttr(acsDateTxt(r.d))}</td><td class="v">${acsFmt(r.iv)}</td><td class="v">${acsFmt(r.ov)}</td><td>${escAttr(r.note || '')}</td></tr>`).join('')}</table></div></details>`,
+    `<button class="modal-save" onclick="acsPrintDoc(ACS.view,true)">🖨️ الشيت + الملخص</button>
+     <button class="modal-cancel" ${ACS_BTN2} onclick="acsPrintDoc(ACS.view,false)">🖨️ الملخص</button>
+     ${ACS.st && ACS.st.can_edit ? `<button class="modal-cancel" ${ACS_BTN2} onclick="acsReopen(${p.id})">↩️ رجّعها مفتوحة</button>` : ''}
+     <button class="modal-cancel" onclick="acsOldList()">رجوع للقايمة</button>`);
+}
+async function acsReopen(id){
+  if (!confirm('ترجّع المدة دى مفتوحة تانى للتعديل؟ (لازم المدة المفتوحة الحالية تكون فاضية)')) return;
+  try { if (ACS.dirty) await acsSave(true); await rpcSecure('acs_period_reopen', { p_id: id }); closeModal('acsModal'); await acsLoad(true); }
+  catch (e) { alert('❌ ' + e.message.replace(/^ACS_REV:\s*/, '')); }
+}
+window.addEventListener('beforeunload', ev => { if (ACS.dirty && acsCan()) { try { const b = acsBook(); fetch(`${SB}/rest/v1/rpc/acs_period_save`, { method: 'POST', keepalive: true, headers: { ...HDR, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: SESSION_TOKEN, p_id: b.open.id, p_rev: b.open.rev, p: acsPayload() }) }); } catch (e) {} ev.preventDefault(); ev.returnValue = ''; } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && ACS.dirty) acsSave().catch(() => {}); });
 
 // ════════════════════════════════════════════════════════════════
 // 🗳️ الاقتراع — رأى التجار (اختيارات + تعليق) لمدة محددة
@@ -19837,6 +20192,7 @@ const NAV_META = {
   'fb-comments':      { icon: '💭',  label: 'كومنتات فيسبوك', badge: { id: 'fbcBadge', cls: 'pending-badge' } },
   'contests':         { icon: '🎁',  label: 'مسابقات الكومنتات' },
   'polls':            { icon: '🗳️',  label: 'الاقتراع' },
+  'settle':           { icon: '🧮',  label: 'تسوية حسابات' },
   'inbox':            { icon: '📨',  label: 'الرسايل (واتساب + ماسنجر)', badge: { id: 'inboxBadge', cls: 'pending-badge' } },
 
   'erp-items':        { icon: '📦',  label: 'الأصناف (السيستم الجديد)' },
@@ -19866,7 +20222,7 @@ const DEFAULT_SIDEBAR_LAYOUT = {
     { id: 'communication', icon: '📢', title: 'التواصل',   items: ['chat', 'inbox', 'fb-comments', 'contests', 'polls', 'bulletins', 'ai-assistant', 'broadcast', 'broadcast-logs', 'feedback', 'templates'] },
     { id: 'sales',         icon: '🏍️', title: 'المبيعات',  items: ['catalog', 'leads', 'waitlist', 'parts', 'purchases', 'quotes', 'consumers'] },
     { id: 'erp',           icon: '🏭', title: 'السيستم الجديد', items: ['erp-dash', 'erp-warranty', 'erp-targets', 'erp-acc', 'erp-items', 'erp-suppliers', 'erp-purchases', 'erp-stock', 'erp-sales', 'erp-delivery', 'erp-regs', 'erp-letters', 'erp-cash', 'erp-reports', 'erp-traders', 'erp-setup'] },
-    { id: 'system',        icon: '⚙️', title: 'النظام',    items: ['employees', 'roles', 'vehicle-types', 'schedule', 'reports', 'warehouses', 'activity-log', 'settings'] }
+    { id: 'system',        icon: '⚙️', title: 'النظام',    items: ['settle', 'employees', 'roles', 'vehicle-types', 'schedule', 'reports', 'warehouses', 'activity-log', 'settings'] }
   ],
   collapsed: {}
 };
@@ -19891,6 +20247,7 @@ const NAV_PREFERRED_CAT = {
   'fb-comments': { id: 'communication', icon: '📢', title: 'التواصل', index: 2 },
   'contests': { id: 'communication', icon: '📢', title: 'التواصل', index: 2 },
   'polls': { id: 'communication', icon: '📢', title: 'التواصل', index: 2 },
+  'settle': { id: 'system', icon: '⚙️', title: 'النظام', index: 5 },
   'inbox': { id: 'communication', icon: '📢', title: 'التواصل', index: 2 },
   'erp-items': { id: 'erp', icon: '🏭', title: 'السيستم الجديد', index: 4 },
   'erp-suppliers': { id: 'erp', icon: '🏭', title: 'السيستم الجديد', index: 4 },
@@ -20576,6 +20933,7 @@ const SECTION_LABELS_DEFAULT = {
   'warehouses':      '🏭 المخازن',
   'settings':        '⚙️ الإعدادات',
   'activity-log':    '📜 سجل النشاط',
+  'settle':          '🧮 تسوية حسابات',
   'booking-limits':  '🚦 حدود الحجز',
   'ai-assistant':    '🤖 المساعد الذكى'
 };
