@@ -11309,8 +11309,10 @@ function acsRender(){
   const books = (ACS.st && ACS.st.books) || [], b = acsBook();
   const cb = document.getElementById('acsCloseBtn'); if (cb) cb.style.display = acsCan() && b ? '' : 'none';
   const hb = document.getElementById('acsHidBtn'); if (hb) { hb.style.display = b && b.closed_n ? '' : 'none'; hb.innerHTML = ACS.showHidden ? '🙈 إخفاء المتصفّى' : `👁️ إظهار المتصفّى (${b ? b.closed_n : 0})`; }
-  tb.innerHTML = books.map((x, i) => `<button class="acs-tab ${i === ACS.bi ? 'on' : ''}" onclick="acsPick(${i})" ondblclick="acsBookRename(${i})" title="دبل كليك لتغيير الاسم">${escAttr(x.name)}</button>`).join('')
-    + (ACS.st && ACS.st.can_edit ? `<button class="acs-tab" onclick="acsBookNew()" title="دفتر جديد">＋ دفتر</button>` : '');
+  tb.innerHTML = books.map((x, i) => `<button class="acs-tab ${i === ACS.bi ? 'on' : ''}" data-bi="${i}" onclick="acsPick(${i})" ondblclick="acsBookRename(${i})" title="دبل كليك لتغيير الاسم — كليك يمين للقايمة">${escAttr(x.name)}</button>`).join('')
+    + (ACS.st && ACS.st.can_edit ? `<button class="acs-tab" onclick="acsBookNew()" title="دفتر جديد">＋ دفتر</button>` : '')
+    + (ACS.st && (ACS.st.hidden_books || []).length ? `<span style="font-size:12px;color:var(--text-dim);margin-inline-start:6px">🙈 ${ACS.st.hidden_books.length} دفتر مخفى (كليك يمين هنا)</span>` : '');
+  if (!tb.dataset.ctx) { tb.dataset.ctx = '1'; tb.addEventListener('contextmenu', acsTabCtx); }
   if (!b) { el.innerHTML = emptyBox('مفيش دفاتر لسه — اضغط «＋ دفتر» تحت وسمّيه (بنك / خزنة / مبيعات...)'); return; }
   if (!b.open) { el.innerHTML = emptyBox('الدفتر ده ملوش مدة مفتوحة — اضغط تحديث'); return; }
   acsPad(); const vis = acsVisCols(), V = acsView(), w = k => +V.widths[k] || ACS_W[k];
@@ -11533,6 +11535,10 @@ function acsCtx(ev){
   if (acsFltOn()) items.push(['✖ إلغاء كل الفلاتر', acsFltClear]);
   items.push('-'); if (b && b.closed_n) items.push([ACS.showHidden ? '🙈 إخفاء المتصفّى' : `👁️ إظهار المتصفّى (${b.closed_n})`, acsToggleHidden]);
   items.push(['🖨️ طباعة…', () => acsPrintDlg()]);
+  acsMenuShow(ev, items);
+}
+function acsMenuShow(ev, items){
+  acsCtxClose(); while (items.length && items[items.length - 1] === '-') items.pop(); if (!items.length) return;
   const d = document.createElement('div'); d.id = 'acs-ctx'; d.className = 'acs-ctx'; ACS.ctxF = [];
   d.innerHTML = items.map(it => it === '-' ? '<div class="sep"></div>' : `<div class="it" data-i="${ACS.ctxF.push(it[1]) - 1}">${escAttr(it[0])}</div>`).join('');
   d.addEventListener('click', e => { const it = e.target.closest('.it'); if (!it) return; const f = ACS.ctxF[+it.dataset.i]; acsCtxClose(); try { f(); } catch (x) { console.error(x); } });
@@ -11540,6 +11546,24 @@ function acsCtx(ev){
   d.style.left = Math.max(6, Math.min(ev.clientX, innerWidth - d.offsetWidth - 8)) + 'px'; d.style.top = Math.max(6, Math.min(ev.clientY, innerHeight - d.offsetHeight - 8)) + 'px';
   setTimeout(() => document.addEventListener('mousedown', function h(e){ if (!e.target.closest || !e.target.closest('#acs-ctx')) { acsCtxClose(); document.removeEventListener('mousedown', h); } }), 0);
 }
+// كليك يمين على شريط الدفاتر (زى تابات الإكسل): تغيير اسم / إخفاء / إظهار / مسح
+function acsTabCtx(ev){
+  ev.preventDefault(); if (!(ACS.st && ACS.st.can_edit)) return; const tab = ev.target.closest('.acs-tab[data-bi]'), items = [], hid = ACS.st.hidden_books || [];
+  if (tab) { const i = +tab.dataset.bi, b = ACS.st.books[i];
+    items.push([`✏️ تغيير اسم «${b.name}»`, () => acsBookRename(i)], [`🙈 إخفاء «${b.name}»`, () => acsBookHide(i)], [`🗑️ مسح «${b.name}»`, () => acsBookDelete(i)], '-'); }
+  hid.forEach(h => items.push([`👁️ إظهار «${h.name}»`, () => acsBookShow(h.id)]));
+  if (hid.length) items.push('-'); items.push(['➕ دفتر جديد', acsBookNew]);
+  acsMenuShow(ev, items);
+}
+async function acsBookHide(i){ const b = ACS.st.books[i]; if (!b) return;
+  try { if (ACS.dirty) await acsSave(true); await rpcSecure('acs_book_save', { p: { id: b.id, archived: true } }); if (ACS.bi >= i && ACS.bi > 0) ACS.bi--; await acsLoad(true); acsSaveMsg(`🙈 «${b.name}» اتخفى — كليك يمين على شريط الدفاتر لإظهاره`); }
+  catch (e) { alert('❌ ' + e.message); } }
+async function acsBookShow(id){ try { if (ACS.dirty) await acsSave(true); await rpcSecure('acs_book_save', { p: { id, archived: false } }); await acsLoad(true); const i = ACS.st.books.findIndex(b => b.id === id); if (i >= 0) acsPick(i, true); } catch (e) { alert('❌ ' + e.message); } }
+async function acsBookDelete(i){ const b = ACS.st.books[i]; if (!b) return; const rows = Number(b.hidden_rows || 0) + ((b.open && b.open.rows) || []).length;
+  if (!confirm(`تمسح الدفتر «${b.name}»${rows ? ` بكل اللى فيه (${rows} سطر)` : ''}؟`)) return;
+  if (rows && (prompt(`للتأكيد اكتب اسم الدفتر: ${b.name}`) || '').trim() !== b.name) { alert('الاسم مش مطابق — الدفتر ممسحش'); return; }
+  try { if (ACS.dirty && ACS.bi !== i) await acsSave(true); ACS.dirty = ACS.bi === i ? false : ACS.dirty; await rpcSecure('acs_book_save', { p: { id: b.id, deleted: true } }); if (ACS.bi >= i && ACS.bi > 0) ACS.bi--; await acsLoad(true); }
+  catch (e) { alert('❌ ' + e.message); } }
 function acsSelList(){ return [...ACS.sel].filter(i => i < ACS.rows.length).sort((a, b) => a - b); }
 function acsRowsInsert(ri, after){ if (!acsCan()) return; const pos = ri + after; ACS.rows.splice(pos, 0, acsBlank());
   acsViewSet({ hideRows: acsView().hideRows.map(x => x >= pos ? x + 1 : x) }); ACS.sel = new Set(); acsRender(); acsTouch(); acsFocusCell(pos, acsVisCols()[0]); }
