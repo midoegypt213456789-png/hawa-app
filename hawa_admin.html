@@ -11717,7 +11717,7 @@ function acsPrintDlgRender(){
       <div class="acs-rrow" style="flex-wrap:wrap"><span>الأعمدة</span>${ACS_COLS.map(k => `<label class="acs-ropt"><input type="checkbox" ${colOn(k) ? 'checked' : ''} ${t.sheet ? '' : 'disabled'} onchange="acsPrintCol('${k}',this.checked)"> ${escAttr(acsColLbl(k))}</label>`).join('')}</div>
       <div class="acs-rrow" style="flex-wrap:wrap">${ck('opening', 'رصيد أول المدة فوق الشيت', !t.sheet)}${ck('sheetBal', 'خانة الرصيد فوق الشيت', !t.sheet)}</div></div>
     <div class="acs-rep"><div class="acs-rrow" style="margin-top:0;flex-wrap:wrap"><span><b style="color:var(--text)">الملخص</b></span>
-      ${[['full', 'كامل'], ['out', 'الجانب المدين (المنصرف) فقط'], ['none', 'من غير ملخص']].map(x => `<label class="acs-ropt"><input type="radio" name="acs-sm" ${(t.summary || 'full') === x[0] ? 'checked' : ''} onchange="ACS.pt.summary='${x[0]}';acsPrintDlgRender()"> ${x[1]}</label>`).join('')}</div>
+      ${[['full', 'كامل'], ['out', 'الجانب المدين (المنصرف) فقط'], ['in', 'الجانب الدائن (الوارد) فقط'], ['none', 'من غير ملخص']].map(x => `<label class="acs-ropt"><input type="radio" name="acs-sm" ${(t.summary || 'full') === x[0] ? 'checked' : ''} onchange="ACS.pt.summary='${x[0]}';acsPrintDlgRender()"> ${x[1]}</label>`).join('')}</div>
       <div class="acs-rrow" style="flex-wrap:wrap">${ck('extras', 'الأرقام المضافة', t.summary === 'none')}${ck('sumPage', 'الملخص فى صفحة لوحده', t.summary === 'none' || !t.sheet)}</div></div>
     <div style="font-size:12px;color:var(--text-dim)">العنوان وحجم الخط والمسميات من «🎨 شكل التقرير» فى شاشة التصفية. القوالب بتتحفظ للدفتر ده.</div>`,
     `<button class="modal-save" onclick="acsPrintGo()">🖨️ اطبع</button>
@@ -11801,7 +11801,7 @@ function acsSheetHtml(rows, cols, design){
 function acsPrintHtml(doc, tpl, design){
   const S = doc.S, R = acsRep(), o = R.opts, L = R.labels, fs = Math.min(18, Math.max(10, +o.font || 13)), t = tpl || ACS_TPL0[0];
   const title = R.title || `تسوية حسابات — ${doc.book || ''}`, per = doc.per || (S.from ? `من ${acsDateTxt(S.from)} إلى ${acsDateTxt(S.to)}` : '');
-  const P = t.summary === 'none' ? { sum: '', ex: '' } : acsSumParts(S, !t.extras, design ? 'frame' : false, t.summary === 'out' ? 'out' : null);
+  const P = t.summary === 'none' ? { sum: '', ex: '' } : acsSumParts(S, !t.extras, design ? 'frame' : false, t.summary === 'out' ? 'out' : t.summary === 'in' ? 'in' : null);
   const edl = (key, txt) => design ? `<span class="acs-ed" contenteditable="true" spellcheck="false" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}" onblur="parent.acsRepSet('label','${key}',this.textContent)">${escAttr(txt)}</span>` : escAttr(txt);
   const B = {
     title: `<div class="hd"><h2>${design ? `<span class="acs-ed" contenteditable="true" spellcheck="false" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}" onblur="parent.acsRepSet('title',null,this.textContent)">${escAttr(title)}</span>` : escAttr(title)}</h2><div class="m">${escAttr(per)}${per ? '<br>' : ''}تاريخ الطباعة: ${new Date().toLocaleDateString('ar-EG')}</div></div>`,
@@ -11831,24 +11831,24 @@ ${design ? `body{padding:26px 18px 18px}.blk{outline:1px dashed #b9b9b9;outline-
 ${design ? `<scr${''}ipt>let dg=null;document.querySelectorAll('.hdl .mv').forEach(h=>{h.draggable=true;h.addEventListener('dragstart',e=>{dg=h.closest('.blk').dataset.b;e.dataTransfer.setData('text/plain',dg);e.dataTransfer.effectAllowed='move';});h.addEventListener('dragend',()=>{dg=null;document.querySelectorAll('.over').forEach(x=>x.classList.remove('over'));});}); document.querySelectorAll('.blk').forEach(b=>{b.addEventListener('dragover',e=>{if(dg&&dg!==b.dataset.b){e.preventDefault();b.classList.add('over');}});b.addEventListener('dragleave',()=>b.classList.remove('over'));b.addEventListener('drop',e=>{e.preventDefault();const a=dg;dg=null;if(a&&a!==b.dataset.b)parent.acsPrevSwap(a,b.dataset.b);});});</scr${''}ipt>` : ''}</body></html>`;
 }
 function acsSumParts(S, noExtras, edit, mode){
-  const R = acsRep(), L = R.labels, o = R.opts, outOnly = mode === 'out', pfx = edit === 'frame' ? 'parent.' : '';
+  const R = acsRep(), L = R.labels, o = R.opts, outOnly = mode === 'out', inOnly = mode === 'in', pfx = edit === 'frame' ? 'parent.' : '';
   const ed = (kind, key, txt) => edit && ACS.st && ACS.st.can_edit ? `<span class="acs-ed" contenteditable="true" spellcheck="false" title="اضغط وعدّل المسمى" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}" onblur="${pfx}acsRepSet('${kind}','${String(key).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}',this.textContent)">${escAttr(txt)}</span>` : escAttr(txt);
   const row = (l, v, c) => `<tr class="${c || ''}"><td>${l}</td><td class="v">${acsFmt(v) || '0'}</td></tr>`;
   const ig = S.in_groups || [], og = S.out_groups || [], ex = S.extras || [];
   const gl = g => { const k = acsGKey(g); return ed('group', k, R.groups[k] || g.label); };
   const igSum = ig.reduce((a, g) => a + Number(g.amount || 0), 0), rest = acsR(Number(S.total_in || 0) - igSum);
   let h = `<table class="acs-sum">`;
-  if (!outOnly && o.opening && S.opening != null) h += `<tr><td>${ed('label', 'opening', L.opening)}</td><td class="v" title="${acsFmt(S.opening) || 0}">${acsFmt0(S.opening) || '0'}</td></tr>`;
-  if (!outOnly && o.inSec) { h += `<tr class="h"><td colspan="2">${ed('label', 'in_h', L.in_h)}</td></tr>`;
+  if (!outOnly && !inOnly && o.opening && S.opening != null) h += `<tr><td>${ed('label', 'opening', L.opening)}</td><td class="v" title="${acsFmt(S.opening) || 0}">${acsFmt0(S.opening) || '0'}</td></tr>`;
+  if (inOnly || (!outOnly && o.inSec)) { h += `<tr class="h"><td colspan="2">${ed('label', 'in_h', L.in_h)}</td></tr>`;
     if (ig.length) { h += ig.map(g => row('&nbsp;&nbsp;' + gl(g), g.amount)).join(''); if (rest) h += row('&nbsp;&nbsp;' + ed('label', 'in_rest', L.in_rest), rest); }
     h += row(ed('label', 'in_total', L.in_total), S.total_in, 't'); }
-  h += `<tr class="h"><td colspan="2">${ed('label', 'out_h', L.out_h)}</td></tr>`;
-  h += og.map(g => row('&nbsp;&nbsp;' + gl(g) + (o.qty && g.kind === 'qty' && g.qty != null ? ` <span style="opacity:.75;direction:ltr;display:inline-block">[${acsFmt(g.qty)}]</span>` : '') + (o.n && g.n > 1 ? ` <span style="opacity:.55;font-size:11px">(${g.n})</span>` : ''), g.amount)).join('');
-  h += row(ed('label', 'out_total', L.out_total), S.total_out, 't');
-  if (!outOnly && S.balance != null) h += `<tr class="b"><td>${ed('label', 'balance', L.balance)}</td><td class="v" title="${acsFmt(S.balance) || 0}">${acsFmt0(S.balance) || '0'}</td></tr>`;
+  if (!inOnly) h += `<tr class="h"><td colspan="2">${ed('label', 'out_h', L.out_h)}</td></tr>`;
+  if (!inOnly) h += og.map(g => row('&nbsp;&nbsp;' + gl(g) + (o.qty && g.kind === 'qty' && g.qty != null ? ` <span style="opacity:.75;direction:ltr;display:inline-block">[${acsFmt(g.qty)}]</span>` : '') + (o.n && g.n > 1 ? ` <span style="opacity:.55;font-size:11px">(${g.n})</span>` : ''), g.amount)).join('');
+  if (!inOnly) h += row(ed('label', 'out_total', L.out_total), S.total_out, 't');
+  if (!outOnly && !inOnly && S.balance != null) h += `<tr class="b"><td>${ed('label', 'balance', L.balance)}</td><td class="v" title="${acsFmt(S.balance) || 0}">${acsFmt0(S.balance) || '0'}</td></tr>`;
   h += `</table>`; let x = '';
   if (ex.length && !noExtras) x = `<table class="acs-sum"><tr class="h"><td colspan="2">${ed('label', 'ex_h', L.ex_h)}</td></tr>` + ex.map(e => row(escAttr(e.label || '—'), e.v)).join('') + row(ed('label', 'ex_total', L.ex_total), S.extras_total, 't')
-    + row(ed('label', 'grand', L.grand), acsR(Number(S.total_out || 0) + Number(S.extras_total || 0)), 'b') + `</table>`;
+    + (inOnly ? '' : row(ed('label', 'grand', L.grand), acsR(Number(S.total_out || 0) + Number(S.extras_total || 0)), 'b')) + `</table>`;
   return { sum: h, ex: x, ed };
 }
 // ── ترتيب أجزاء التقرير (بيتحفظ فى القالب): كل جزء له مكان وعرض (كامل/نص) وممكن يتخفى
@@ -11932,6 +11932,14 @@ async function acsReopen(id){
 window.addEventListener('beforeunload', ev => { if (ACS.dirty && acsCan()) { try { const b = acsBook(); fetch(`${SB}/rest/v1/rpc/acs_period_save`, { method: 'POST', keepalive: true, headers: { ...HDR, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: SESSION_TOKEN, p_id: b.open.id, p_rev: b.open.rev, p: acsPayload() }) }); } catch (e) {} ev.preventDefault(); ev.returnValue = ''; } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && ACS.dirty) acsSave().catch(() => {}); });
 document.addEventListener('mouseup', () => { ACS.drag = false; ACS.cdrag = false; });
+// Ctrl+P جوه تسوية الحسابات = طباعة بآخر شكل محفوظ للدفتر (مش طباعة صفحة المتصفح)
+document.addEventListener('keydown', ev => {
+  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || ev.code !== 'KeyP') return; const sec = document.getElementById('sec-settle'); if (!sec || !sec.classList.contains('active') || !acsBook()) return;
+  ev.preventDefault(); ev.stopPropagation(); if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('acs-c')) document.activeElement.blur();
+  const m = document.getElementById('acsModal'), dlg = m && m.classList.contains('show') && ACS.pt && m.textContent.includes('🖨️ طباعة —');
+  if (!dlg) { const b = acsBook(), L = acsTpls(); ACS.pD = null; ACS.pBack = null; ACS.pi = Math.min(L.length - 1, Math.max(0, +((b.report || {}).tplLast) || 0)); ACS.pt = { ...L[ACS.pi] }; }
+  acsPrintGo(); acsSaveMsg(`🖨️ طباعة بشكل «${ACS.pt.name || 'الافتراضى'}»`);
+}, true);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { acsCtxClose(); acsFltClose(); } });
 
 // ════════════════════════════════════════════════════════════════
