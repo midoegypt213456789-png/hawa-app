@@ -11202,13 +11202,15 @@ const ACS_MON = ['يناير','فبراير','مارس','أبريل','مايو',
 const acsCan = () => !!(ACS.st && ACS.st.can_edit) && !ACS.stale;
 const acsBook = () => (ACS.st && ACS.st.books && ACS.st.books[ACS.bi]) || null;
 function acsDig(s){ return String(s == null ? '' : s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/٫/g, '.').replace(/٬/g, ',').replace(/×/g, '*').replace(/÷/g, '/'); }
-function acsFmt(v){ if (v == null || v === '' || isNaN(v)) return ''; return Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+// من غير تقريب: القيمة بكسورها كاملة (بنشيل بس شوشرة الكسور العشرية بتاعة الجهاز)
+const acsR = x => Math.round(Number(x) * 1e6) / 1e6;
+function acsFmt(v){ if (v == null || v === '' || isNaN(v)) return ''; return Number(v).toLocaleString('en-US', { maximumFractionDigits: 6 }); }
 function acsKey(t){ return String(t || '').trim().replace(/\s+/g, ' ').replace(/[أإآ]/g, 'ا').replace(/ي/g, 'ى').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ى').toLowerCase(); }
 // حساب خانة: رقم أو معادلة (+ - * / وأقواس) — من غير eval
 function acsEval(raw){
   let e = acsDig(raw).replace(/[\s,]/g, '').replace(/^=+/, '');
   if (e === '') return { v: null, err: false, f: false };
-  if (/^-?\d+(\.\d+)?$/.test(e)) return { v: Math.round(Number(e) * 100) / 100, err: false, f: false };
+  if (/^-?\d+(\.\d+)?$/.test(e)) return { v: Number(e), err: false, f: false };
   if (e.length > 200 || !/^[0-9+\-*/().]+$/.test(e) || !/\d/.test(e) || /--/.test(e) || /\/\*/.test(e)) return { v: null, err: true, f: true };
   let i = 0;
   const num = () => { const m = /^(\d+(\.\d+)?|\.\d+)/.exec(e.slice(i)); if (!m) throw 0; i += m[0].length; return Number(m[0]); };
@@ -11216,7 +11218,7 @@ function acsEval(raw){
     if (e[i] === '(') { i++; const v = exp(); if (e[i] !== ')') throw 0; i++; return v; } return num(); };
   const term = () => { let v = fac(); while (e[i] === '*' || e[i] === '/') { const o = e[i++]; const r = fac(); if (o === '/' && r === 0) throw 0; v = o === '*' ? v * r : v / r; } return v; };
   const exp = () => { let v = term(); while (e[i] === '+' || e[i] === '-') { const o = e[i++]; const r = term(); v = o === '+' ? v + r : v - r; } return v; };
-  try { const v = exp(); if (i !== e.length || !isFinite(v)) throw 0; return { v: Math.round(v * 100) / 100, err: false, f: true }; }
+  try { const v = exp(); if (i !== e.length || !isFinite(v)) throw 0; return { v: acsR(v), err: false, f: true }; }
   catch (x) { return { v: null, err: true, f: true }; }
 }
 function acsIso(y, m, d){ const dt = new Date(Date.UTC(y, m - 1, d)); if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null; return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; }
@@ -11323,8 +11325,8 @@ async function acsOpening(inp){
 }
 function acsTotals(){
   let tin = 0, tout = 0; ACS.rows.forEach(r => { const a = acsEval(r.in), b = acsEval(r.out); if (a.v) tin += a.v; if (b.v) tout += b.v; });
-  const bk = acsBook(), bal = Math.round((Number((bk && bk.carried) || 0) + tin - tout) * 100) / 100;
-  const s = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = acsFmt(Math.round(v * 100) / 100) || '0'; };
+  const bk = acsBook(), bal = acsR(Number((bk && bk.carried) || 0) + tin - tout);
+  const s = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = acsFmt(acsR(v)) || '0'; };
   s('acs-tin', tin); s('acs-tout', tout); s('acs-bal', bal);
   const bx = document.getElementById('acs-balbox'); if (bx) bx.classList.toggle('neg', bal < 0);
   let ex = 0; ACS.extras.forEach(x => { const c = acsEval(x.raw); if (c.v) ex += c.v; }); s('acs-ext', ex);
@@ -11422,7 +11424,7 @@ function acsFsum(){
   fs.style.display = on ? '' : 'none'; if (!on) { fs.innerHTML = ''; return; } let n = 0, tin = 0, tout = 0;
   ACS.rows.forEach((r, i) => { const tr = tb.querySelector(`tr[data-r="${i}"]`); if (!tr || tr.classList.contains('acs-hide')) return; n++; const a = acsEval(r.in), b = acsEval(r.out); if (a.v) tin += a.v; if (b.v) tout += b.v; });
   tb.querySelectorAll('tr.acs-old:not(.acs-hide)').forEach(tr => { n++; tin += Number(tr.dataset.iv || 0); tout += Number(tr.dataset.ov || 0); });
-  fs.innerHTML = `🔍 ${n} سطر · وارد <b>${acsFmt(Math.round(tin * 100) / 100) || 0}</b> · منصرف <b>${acsFmt(Math.round(tout * 100) / 100) || 0}</b> <a href="javascript:void(0)" onclick="acsFltClear()" style="color:var(--gold);margin-inline-start:6px">✕ إلغاء الفلتر</a>`;
+  fs.innerHTML = `🔍 ${n} سطر · وارد <b>${acsFmt(acsR(tin)) || 0}</b> · منصرف <b>${acsFmt(acsR(tout)) || 0}</b> <a href="javascript:void(0)" onclick="acsFltClear()" style="color:var(--gold);margin-inline-start:6px">✕ إلغاء الفلتر</a>`;
 }
 function acsFltClear(){ ACS.q = ''; ACS.fsel = null; const q = document.getElementById('acs-q'); if (q) q.value = ''; acsFltClose(); acsApply(); }
 function acsFltItems(){
@@ -11447,7 +11449,7 @@ function acsFltClose(){ const d = document.getElementById('acs-flt'); if (d) d.r
 function acsFltList(){
   const el = document.getElementById('acs-flt-l'); if (!el) return; const k = acsKey(ACS.fq || '');
   const L = (ACS.fItems || []).filter(o => !k || acsKey(o.label).includes(k));
-  el.innerHTML = L.length ? L.map(o => `<label class="acs-flt-i"><input type="checkbox" ${!ACS.fsel || ACS.fsel.has(o.key) ? 'checked' : ''} onchange="acsFltSet('${o.key.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}',this.checked)"><span>${escAttr(o.label)}</span><small>${o.n} · ${acsFmt(Math.round(o.out * 100) / 100) || 0}</small></label>`).join('') : emptyBox('مفيش اسم بالشكل ده');
+  el.innerHTML = L.length ? L.map(o => `<label class="acs-flt-i"><input type="checkbox" ${!ACS.fsel || ACS.fsel.has(o.key) ? 'checked' : ''} onchange="acsFltSet('${o.key.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}',this.checked)"><span>${escAttr(o.label)}</span><small>${o.n} · ${acsFmt(acsR(o.out)) || 0}</small></label>`).join('') : emptyBox('مفيش اسم بالشكل ده');
 }
 function acsFltSet(key, on){ const all = (ACS.fItems || []).map(o => o.key); let s = ACS.fsel ? new Set(ACS.fsel) : new Set(all); if (on) s.add(key); else s.delete(key); ACS.fsel = all.every(x => s.has(x)) ? null : s; acsApply(); }
 function acsFltAll(on){ const k = acsKey(ACS.fq || ''); const vis = (ACS.fItems || []).filter(o => !k || acsKey(o.label).includes(k)).map(o => o.key), all = (ACS.fItems || []).map(o => o.key);
