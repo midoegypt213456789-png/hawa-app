@@ -3757,7 +3757,7 @@ textarea.qt-inp{line-height:1.8;resize:vertical}
         #sec-settle .acs-bal b{color:#4CAF7D;font-size:16px}
         #sec-settle .acs-bal.neg{background:rgba(224,85,85,.12);border-color:#E05555}
         #sec-settle .acs-bal.neg b{color:#E05555}
-        #sec-settle .acs-wrap{flex:1;min-height:260px;overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--dark2)}
+        #sec-settle .acs-wrap{flex:none;height:calc(100vh - 360px);min-height:320px;overflow:auto;border:1px solid var(--border);border-radius:12px;background:var(--dark2)}
         #sec-settle table.acs-t{border-collapse:collapse;width:100%;min-width:640px}
         #sec-settle .acs-t th{position:sticky;top:0;z-index:2;background:var(--dark3);color:var(--gold);font-size:13px;padding:7px 6px;border:1px solid var(--border)}
         #sec-settle .acs-t td{border:1px solid var(--border);padding:0}
@@ -3769,7 +3769,7 @@ textarea.qt-inp{line-height:1.8;resize:vertical}
         #sec-settle .acs-c.acs-f{font-style:italic}
         #sec-settle .acs-c.acs-bad{background:rgba(224,85,85,.22);color:#ff9b9b}
         #sec-settle tr.acs-hide{display:none}
-        #sec-settle .acs-tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:8px;border-top:1px solid var(--border)}
+        #sec-settle .acs-tabs{flex:none;position:relative;z-index:1;background:var(--dark);display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:8px;border-top:1px solid var(--border)}
         #sec-settle .acs-tab{padding:6px 16px;border-radius:10px 10px 4px 4px;border:1.5px solid var(--border);background:var(--dark3);color:var(--text-dim);font-family:'Cairo',sans-serif;font-size:13px;font-weight:700;cursor:pointer}
         #sec-settle .acs-tab.on{background:linear-gradient(135deg,var(--gold),var(--gold-light));color:var(--dark);border-color:var(--gold)}
         #sec-settle .acs-ex{margin-top:10px;border:1px dashed var(--border);border-radius:12px;padding:10px}
@@ -3796,7 +3796,7 @@ textarea.qt-inp{line-height:1.8;resize:vertical}
           <button class="add-btn" id="acsCloseBtn" onclick="acsSettle()">🧾 تصفية</button>
         </div>
       </div>
-      <div id="acs-body" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+      <div id="acs-body" style="display:flex;flex-direction:column;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding-inline-end:4px"></div>
       <div class="acs-tabs" id="acs-tabs"></div>
     </div>
 
@@ -11275,6 +11275,10 @@ function acsRender(){
     <div class="acs-ex"><div style="font-size:13px;color:var(--gold);font-weight:700;margin-bottom:6px">➕ أرقام مضافة تحت الملخص <span style="color:var(--text-dim);font-weight:400">(اسم + رقم — بتتجمع وتطلع فى الملخص والطباعة)</span></div>
       <div id="acs-exb"></div><div style="font-size:13px;margin-top:4px">الإجمالى: <b id="acs-ext" style="direction:ltr;display:inline-block;color:var(--gold)"></b></div></div>`;
   acsExRender(); acsBind(); acsTotals(); acsOpeningShow(); if (ACS.q) acsFilter(ACS.q);
+  const exb = document.getElementById('acs-exb'); if (exb) exb.addEventListener('keydown', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-x')) return;
+    const all = [...exb.querySelectorAll('input')], n = all.indexOf(t); let j = -1;
+    if (ev.key === 'Enter' || ev.key === 'ArrowDown') j = n + 2; else if (ev.key === 'ArrowUp') j = n - 2;
+    if (j >= 0) { ev.preventDefault(); t.blur(); const nx = exb.querySelectorAll('input')[j]; if (nx) { nx.focus(); try { nx.select(); } catch (x) {} } } });
 }
 function acsOpeningShow(){ const o = document.getElementById('acs-open'); if (!o || document.activeElement === o) return; const c = acsEval(ACS.openingRaw); o.classList.toggle('acs-bad', c.err); o.value = c.err ? ACS.openingRaw : acsFmt(c.v); }
 function acsOpening(inp){ if (!acsCan()) return; ACS.openingRaw = inp.value.trim(); inp.blur(); acsOpeningShow(); acsTotals(); acsTouch(); }
@@ -11330,6 +11334,11 @@ function acsBind(){
   tb.addEventListener('keydown', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-c')) return; const i = +t.dataset.r, k = t.dataset.k;
     if (ev.key === 'Enter' || ev.key === 'ArrowDown') { ev.preventDefault(); acsFocusCell(acsNextVis(i, 1), k); }
     else if (ev.key === 'ArrowUp') { ev.preventDefault(); acsFocusCell(acsNextVis(i, -1), k); }
+    else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+      const cols = ['d', 'in', 'out', 'note'], left = ev.key === 'ArrowLeft', len = t.value.length, a = t.selectionStart, b = t.selectionEnd;
+      const all = len === 0 || (a === 0 && b === len), ltr = k === 'in' || k === 'out';
+      const edge = a === b && (ltr ? (left ? a === 0 : a === len) : (left ? a === len : a === 0));
+      if (all || edge) { const j = cols.indexOf(k) + (left ? 1 : -1); if (j >= 0 && j < cols.length) { ev.preventDefault(); acsFocusCell(i, cols[j]); } } }
     else if (ev.key === 'Escape') { const r = ACS.rows[i]; t.value = k === 'd' ? (r._dt || acsDateEdit(r.d)) : (r[k] || ''); t.blur(); } });
   tb.addEventListener('dblclick', ev => { const t = ev.target; if (t.classList && t.classList.contains('acs-c') && t.dataset.k === 'note' && t.value.trim()) { const q = document.getElementById('acs-q'); const v = t.value.trim(); t.blur(); q.value = v; acsFilter(v); } });
   tb.addEventListener('paste', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-c') || !acsCan()) return;
