@@ -3774,12 +3774,15 @@ textarea.qt-inp{line-height:1.8;resize:vertical}
         #sec-settle tr.acs-sel td{background:rgba(74,144,217,.18)}
         #sec-settle tr.acs-sel td.acs-n{background:#4A90D9;color:#fff}
         #sec-settle tr.acs-gap td{border-top:3px double var(--gold)}
-        #sec-settle .acs-rz{position:absolute;left:-3px;top:0;bottom:0;width:7px;cursor:col-resize;z-index:3}
+        #sec-settle .acs-rz{position:absolute;left:-5px;top:0;bottom:0;width:11px;cursor:col-resize;z-index:3;background:linear-gradient(90deg,transparent 4px,rgba(201,168,76,.45) 4px,rgba(201,168,76,.45) 7px,transparent 7px)}
         #sec-settle .acs-rz:hover{background:var(--gold)}
         .acs-ctx{position:fixed;z-index:400;min-width:230px;background:var(--dark2);border:1.5px solid var(--gold);border-radius:10px;padding:5px;box-shadow:0 12px 40px rgba(0,0,0,.65);direction:rtl;font-family:'Cairo',sans-serif}
         .acs-ctx .it{padding:6px 12px;font-size:13.5px;color:var(--text);border-radius:6px;cursor:pointer;white-space:nowrap}
         .acs-ctx .it:hover{background:rgba(201,168,76,.2)}
         .acs-ctx .sep{height:1px;background:var(--border);margin:4px 2px}
+        .acs-sug{position:fixed;z-index:350;background:var(--dark2);border:1.5px solid var(--gold);border-radius:8px;padding:3px;box-shadow:0 10px 30px rgba(0,0,0,.6);direction:rtl;font-family:'Cairo',sans-serif}
+        .acs-sug .it{padding:4px 10px;font-size:13.5px;font-weight:700;color:var(--text);border-radius:5px;cursor:pointer;text-align:center;line-height:24px}
+        .acs-sug .it:hover,.acs-sug .it.on{background:rgba(201,168,76,.25)}
         #sec-settle tr.acs-old td{padding:5px 8px;text-align:center;font-size:13.5px;font-weight:700;color:var(--text-dim);background:rgba(255,255,255,.025)}
         #sec-settle tr.acs-old td.n{direction:ltr}
         #sec-settle tr.acs-old td.in{color:#5fa884}
@@ -11281,7 +11284,7 @@ function acsCellHtml(i, k){
   if (k === 'd') { if (r._dt) { val = r._dt; cls += ' acs-bad'; tt = 'تاريخ مش مفهوم — اكتبه زى 11/11'; } else val = acsDateTxt(r.d); }
   else if (k === 'note' || k === 'n2') val = r[k] || '';
   else { const c = acsEval(r[k]); if (c.err) { val = r[k]; cls += ' acs-bad'; tt = 'معادلة غلط'; } else { val = acsFmt(c.v); if (c.f) { cls += ' acs-f'; tt = r[k]; } } }
-  return `<td data-k="${k}"><input class="${cls}" data-r="${i}" data-k="${k}" value="${escAttr(val)}" title="${escAttr(tt)}" ${k === 'note' ? 'list="acs-names"' : ''} ${acsCan() ? '' : 'readonly'} autocomplete="off"></td>`;
+  return `<td data-k="${k}"><input class="${cls}" data-r="${i}" data-k="${k}" value="${escAttr(val)}" title="${escAttr(tt)}" ${acsCan() ? '' : 'readonly'} autocomplete="off"></td>`;
 }
 function acsOff(){ return ACS.showHidden && ACS.hidden ? ACS.hidden.reduce((a, p) => a + (p.rows || []).length, 0) : 0; }
 function acsRowHtml(i){ return `<tr data-r="${i}" class="${ACS.sel.has(i) ? 'acs-sel' : ''}"><td class="acs-n" title="اضغط لتحديد السطر — كليك يمين للقايمة">${acsOff() + i + 1}</td>${acsVisCols().map(k => acsCellHtml(i, k)).join('')}</tr>`; }
@@ -11329,8 +11332,7 @@ function acsRender(){
       <span id="acs-save" style="font-size:12px;color:var(--text-dim);margin-inline-start:auto"></span>
     </div>
     ${ACS.stale ? `<div style="background:rgba(224,85,85,.15);border:1px solid #E05555;border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:13px">⚠️ الشيت اتعدل من مكان تانى — <a href="javascript:acsReload()" style="color:var(--gold);font-weight:700">اضغط هنا للتحديث</a> (آخر تعديلاتك هنا مش هتتحفظ)</div>` : ''}
-    <datalist id="acs-names">${acsNames().map(n => `<option value="${escAttr(n)}">`).join('')}</datalist>
-    <div class="acs-wrap" id="acs-wrap"><table class="acs-t" style="table-layout:fixed;min-width:${minW}px"><colgroup><col style="width:46px">${vis.map(k => `<col data-k="${k}" style="${w(k) ? `width:${w(k)}px` : ''}">`).join('')}</colgroup>
+    <div class="acs-wrap" id="acs-wrap"><table class="acs-t" style="table-layout:fixed;${vis.every(k => w(k)) ? `width:${minW}px;min-width:0` : `min-width:${minW}px`}"><colgroup><col style="width:46px">${vis.map(k => `<col data-k="${k}" style="${w(k) ? `width:${w(k)}px` : ''}">`).join('')}</colgroup>
       <thead><tr><th>#</th>${vis.map(k => `<th data-k="${k}"><span>${escAttr(acsColLbl(k))}</span><button type="button" id="acs-fbtn-${k}" class="acs-fbtn" onclick="acsFltOpen(event,'${k}')" title="فلتر">▼</button><span class="acs-rz" data-k="${k}" title="اسحب لتغيير عرض العمود"></span></th>`).join('')}</tr></thead>
       <tbody id="acs-tb">${acsHiddenHtml()}${ACS.rows.map((r, i) => acsRowHtml(i)).join('')}</tbody></table></div>`;
   acsBind(); acsTotals(); acsOpeningShow(); acsApply();
@@ -11391,7 +11393,8 @@ function acsBind(){
   tb.addEventListener('focusin', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-c')) return; const r = ACS.rows[+t.dataset.r], k = t.dataset.k; if (!r) return;
     if (k === 'd') t.value = r._dt || acsDateEdit(r.d); else if (k === 'in' || k === 'out') t.value = r[k] || '';
     if (+t.dataset.r >= ACS.rows.length - 2) acsGrow(); try { t.select(); } catch (x) {} });
-  tb.addEventListener('focusout', ev => { const t = ev.target; if (t.classList && t.classList.contains('acs-c')) acsCommit(t); });
+  tb.addEventListener('focusout', ev => { const t = ev.target; if (t.classList && t.classList.contains('acs-c')) { acsSugClose(); acsCommit(t); } });
+  tb.addEventListener('input', ev => { const t = ev.target; if (t.classList && t.classList.contains('acs-c') && t.dataset.k === 'note') acsSugShow(t); });
   tb.addEventListener('mousedown', ev => { const t = ev.target;
     if (t.classList && t.classList.contains('acs-c') && document.activeElement === t) { t.dataset.ed = '1'; return; }
     // تحديد السطور من رقم السطر (Shift للمدى، Ctrl للإضافة، والسحب)
@@ -11405,6 +11408,11 @@ function acsBind(){
   tb.addEventListener('mouseover', ev => { if (!ACS.drag || ACS.selA == null) return; const tr = ev.target.closest && ev.target.closest('tr[data-r]'); if (!tr) return;
     ACS.sel = new Set(); for (let j = Math.min(ACS.selA, +tr.dataset.r); j <= Math.max(ACS.selA, +tr.dataset.r); j++) ACS.sel.add(j); acsSelPaint(); });
   tb.addEventListener('keydown', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-c')) return; const i = +t.dataset.r, k = t.dataset.k, cols = acsVisCols();
+    if (document.getElementById('acs-sug')) {   // قايمة الاقتراحات مفتوحة: فوق/تحت للاختيار، Enter أو Tab ياخد المختار، Esc يقفلها
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); acsSugMove(ev.key === 'ArrowDown' ? 1 : -1); return; }
+      if ((ev.key === 'Enter' || ev.key === 'Tab') && ACS.sugI >= 0) { t.value = ACS.sugL[ACS.sugI]; acsSugClose(); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); acsSugClose(); return; }
+      else if (ev.key === 'Enter' || ev.key === 'Tab' || ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') acsSugClose(); }
     if (ev.key === 'Enter' || ev.key === 'ArrowDown') { ev.preventDefault(); acsFocusCell(acsNextVis(i, 1), k); }
     else if (ev.key === 'ArrowUp') { ev.preventDefault(); acsFocusCell(acsNextVis(i, -1), k); }
     else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
@@ -11424,11 +11432,13 @@ function acsBind(){
     ev.preventDefault(); acsPaste(+t.dataset.r, t.dataset.k, txt); });
   if (wrap) {
     wrap.addEventListener('contextmenu', acsCtx);
-    wrap.addEventListener('scroll', acsCtxClose);
+    wrap.addEventListener('scroll', () => { acsCtxClose(); acsSugClose(); });
     // تغيير عرض العمود بالسحب من حافة رأس العمود
     wrap.addEventListener('mousedown', ev => { const h = ev.target; if (!h.classList || !h.classList.contains('acs-rz')) return; ev.preventDefault(); ev.stopPropagation();
       const k = h.dataset.k, th = h.parentNode, col = wrap.querySelector(`col[data-k="${k}"]`), x0 = ev.clientX, w0 = th.offsetWidth; let w = w0;
-      const mv = e => { w = Math.max(50, Math.min(900, w0 + (x0 - e.clientX))); if (col) col.style.width = w + 'px'; };
+      const mv = e => { w = Math.max(50, Math.min(1600, w0 + (x0 - e.clientX))); if (col) col.style.width = w + 'px';
+        // لما كل الأعمدة ليها عرض محدد الجدول بياخد مجموعهم بالظبط (عشان العمود يصغر فعلاً ومياخدش الباقى)
+        const cs = [...wrap.querySelectorAll('col')], tbl = wrap.querySelector('table'); if (cs.every(c => c.style.width)) { tbl.style.width = cs.reduce((a, c) => a + parseFloat(c.style.width), 0) + 'px'; tbl.style.minWidth = '0'; } };
       const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); if (w !== w0) acsViewSet({ widths: { ...acsView().widths, [k]: Math.round(w) } }); };
       document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up); });
   }
@@ -11516,6 +11526,19 @@ function acsColKey(k, r, iv, ov, effD){
   if (k === 'd') { const d = r.d || effD; return d ? d.slice(0, 7) : ''; }
   const v = k === 'in' ? iv : ov; return v != null && v !== '' ? 'has' : '';
 }
+// اقتراح الأسماء وأنت بتكتب فى «ر»: بيظهر بس اللى فيه الحروف المكتوبة
+function acsSugClose(){ const d = document.getElementById('acs-sug'); if (d) d.remove(); ACS.sugI = -1; ACS.sugL = []; }
+function acsSugShow(t){
+  const q = acsKey(t.value); acsSugClose(); if (!q) return;
+  const L = acsNames().filter(n => { const k = acsKey(n); return k !== q && k.includes(q); }).sort((a, b) => (acsKey(a).startsWith(q) ? 0 : 1) - (acsKey(b).startsWith(q) ? 0 : 1)).slice(0, 8); if (!L.length) return;
+  ACS.sugL = L; ACS.sugI = -1; const r = t.getBoundingClientRect(), d = document.createElement('div'); d.id = 'acs-sug'; d.className = 'acs-sug';
+  d.style.left = r.left + 'px'; d.style.width = Math.max(180, r.width) + 'px'; d.style.top = (r.bottom + 2 + L.length * 32 > innerHeight ? r.top - 4 - L.length * 32 : r.bottom + 2) + 'px';
+  d.innerHTML = L.map((n, i) => `<div class="it" data-i="${i}">${escAttr(n)}</div>`).join('');
+  d.addEventListener('mousedown', e => { e.preventDefault(); const it = e.target.closest('.it'); if (!it) return; t.value = L[+it.dataset.i]; acsSugClose(); });
+  document.body.appendChild(d);
+}
+function acsSugMove(step){ const d = document.getElementById('acs-sug'); if (!d) return; const n = ACS.sugL.length; ACS.sugI = ACS.sugI < 0 ? (step > 0 ? 0 : n - 1) : (ACS.sugI + step + n) % n;
+  d.querySelectorAll('.it').forEach((e, i) => e.classList.toggle('on', i === ACS.sugI)); }
 function acsSelPaint(){ const tb = document.getElementById('acs-tb'); if (!tb) return; tb.querySelectorAll('tr[data-r]').forEach(tr => tr.classList.toggle('acs-sel', ACS.sel.has(+tr.dataset.r))); }
 // ── كليك يمين: قايمة الشيت (زى الإكسل)
 function acsCtxClose(){ const d = document.getElementById('acs-ctx'); if (d) d.remove(); }
@@ -11530,7 +11553,8 @@ function acsCtx(ev){
     items.push([`📋 نسخ ${w}`, acsRowsCopy], [`🙈 إخفاء ${w}`, acsRowsHide]);
     if (can) items.push([`🗑️ مسح ${w}`, acsRowsDelete]); items.push('-'); }
   if (V.hideRows.length) items.push([`👁️ إظهار السطور المخفية (${V.hideRows.length})`, acsRowsShow]);
-  if (k) items.push([`🔽 فلتر على عمود «${acsColLbl(k)}»`, () => acsFltOpen(null, k)], [`🙈 إخفاء عمود «${acsColLbl(k)}»`, () => acsColHide(k)]);
+  if (k) items.push([`🔽 فلتر على عمود «${acsColLbl(k)}»`, () => acsFltOpen(null, k)], [`🙈 إخفاء عمود «${acsColLbl(k)}»`, () => acsColHide(k)], [`↔️ عرض عمود «${acsColLbl(k)}»…`, () => acsColWidth(k)]);
+  if (Object.keys(V.widths).length) items.push(['↺ رجّع عرض الأعمدة للأصل', () => { acsViewSet({ widths: {} }); acsRender(); }]);
   V.hideCols.forEach(c => items.push([`👁️ إظهار عمود «${acsColLbl(c)}»`, () => acsColShow(c)]));
   if (acsFltOn()) items.push(['✖ إلغاء كل الفلاتر', acsFltClear]);
   items.push('-'); if (b && b.closed_n) items.push([ACS.showHidden ? '🙈 إخفاء المتصفّى' : `👁️ إظهار المتصفّى (${b.closed_n})`, acsToggleHidden]);
@@ -11578,6 +11602,8 @@ function acsRowsCopy(){ const cols = acsVisCols(), L = acsSelList();
   const done = () => acsSaveMsg(`📋 اتنسخ ${L.length} سطر`);
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done).catch(() => {}); else { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} ta.remove(); } }
 function acsColHide(k){ if (acsVisCols().length <= 1) return; if (ACS.flt[k]) delete ACS.flt[k]; acsViewSet({ hideCols: [...new Set([...acsView().hideCols, k])] }); acsRender(); }
+function acsColWidth(k){ const th = document.querySelector(`#sec-settle th[data-k="${k}"]`), cur = th ? Math.round(th.offsetWidth) : 150; const v = prompt(`عرض عمود «${acsColLbl(k)}» (من 50 لـ 1600):`, cur); if (v == null) return;
+  const n = Math.round(Number(acsDig(v))); if (!n || n < 50 || n > 1600) { alert('اكتب رقم من 50 لـ 1600'); return; } acsViewSet({ widths: { ...acsView().widths, [k]: n } }); acsRender(); }
 function acsColShow(k){ acsViewSet({ hideCols: acsView().hideCols.filter(x => x !== k) }); acsRender(); }
 // ── الفلاتر: بحث نصى + فلتر على أى عمود (زى فلتر الإكسل) — على المفتوح والمتصفّى لو ظاهر
 const acsFltKeys = () => Object.keys(ACS.flt).filter(k => ACS.flt[k]);
