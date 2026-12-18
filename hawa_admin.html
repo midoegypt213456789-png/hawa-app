@@ -6285,8 +6285,11 @@ async function rpcLoginTry(secureFn, oldFn, u, p){
   return null;
 }
 // نداء RPC محمى بالتوكن — يرمى الرسالة العربية من السيرفر لو فشل
+// 🔐 مفتاح تسوية الحسابات: عشوائى فى ذاكرة الصفحة بس (مش بيتخزن) — قفل الصفحة أو تحديثها بيضيّعه فلازم كود تليجرام جديد
+function acsKeyNew(){ try{ const a=new Uint8Array(32); crypto.getRandomValues(a); window.__acsKey=[...a].map(x=>x.toString(16).padStart(2,'0')).join(''); }catch(e){ window.__acsKey=null; } }
+acsKeyNew();
 async function rpcSecure(fn, args){
-  const r=await fetch(`${SB}/rest/v1/rpc/${fn}`,{method:'POST',headers:{...HDR,'Content-Type':'application/json'},body:JSON.stringify({p_token:SESSION_TOKEN, ...args})});
+  const r=await fetch(`${SB}/rest/v1/rpc/${fn}`,{method:'POST',headers:{...HDR,'Content-Type':'application/json',...(/^acs_/.test(fn)&&window.__acsKey?{'x-acs-key':window.__acsKey}:{})},body:JSON.stringify({p_token:SESSION_TOKEN, ...args})});
   const txt=await r.text(); let j=null; try{ j=txt?JSON.parse(txt):null; }catch(e){}
   if(r.ok && /^erp_(inv|rcpt|stl|sret|del|chk)[a-z_]*_(save|cancel|set|collect|status)$|^erp_regdoc_notify$/.test(fn) && typeof erPdfKick==='function'){ try{ erPdfKick(); }catch(e){} }
   if(!r.ok){ const msg=(j&&(j.message||j.error))||txt||('HTTP '+r.status);
@@ -6826,6 +6829,7 @@ function initResizeHandle(){
 function doLogout(){
   showConfirm('🚪','تسجيل الخروج','هتخرج من لوحة التحكم؟',false,()=>{
     try{ if(typeof uaBye==='function') uaBye(); }catch(e){}
+    try{ if(typeof acsWipe==='function'){ acsLockTimer(null); acsWipe(); acsKeyNew(); } }catch(e){}   // 🔐 امسح بيانات تسوية الحسابات من الصفحة
     stopAutoRefresh();
     if(SESSION_TOKEN){ try{ fetch(`${SB}/rest/v1/rpc/logout_session`,{method:'POST',headers:{...HDR,'Content-Type':'application/json'},body:JSON.stringify({p_token:SESSION_TOKEN})}); }catch(e){} }
     SESSION_TOKEN=null;
@@ -11284,6 +11288,7 @@ function acsDateEdit(iso){ if (!iso) return ''; const p = iso.split('-'); return
 
 async function acsLoad(force){
   const el = document.getElementById('acs-body'); if (!el) return;
+  if (ACS.lock.closing) { try { await ACS.lock.closing; } catch (e) {} }
   if (ACS.st && !force) { acsRender(); return; }
   if (ACS.dirty && !ACS.stale) { try { await acsSave(true); } catch (e) {} }
   el.innerHTML = emptyBox('⏳ جارى التحميل...');
@@ -12106,7 +12111,7 @@ async function acsReopen(id){
   try { if (ACS.dirty) await acsSave(true); await rpcSecure('acs_period_reopen', { p_id: id }); closeModal('acsModal'); await acsLoad(true); }
   catch (e) { alert('❌ ' + e.message.replace(/^ACS_REV:\s*/, '')); }
 }
-window.addEventListener('beforeunload', ev => { if (ACS.dirty && acsCan()) { try { const b = acsBook(); fetch(`${SB}/rest/v1/rpc/acs_period_save`, { method: 'POST', keepalive: true, headers: { ...HDR, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: SESSION_TOKEN, p_id: b.open.id, p_rev: b.open.rev, p: acsPayload() }) }); } catch (e) {} ev.preventDefault(); ev.returnValue = ''; } });
+window.addEventListener('beforeunload', ev => { if (ACS.dirty && acsCan()) { try { const b = acsBook(); fetch(`${SB}/rest/v1/rpc/acs_period_save`, { method: 'POST', keepalive: true, headers: { ...HDR, 'Content-Type': 'application/json', ...(window.__acsKey ? { 'x-acs-key': window.__acsKey } : {}) }, body: JSON.stringify({ p_token: SESSION_TOKEN, p_id: b.open.id, p_rev: b.open.rev, p: acsPayload() }) }); } catch (e) {} ev.preventDefault(); ev.returnValue = ''; } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && ACS.dirty) acsSave().catch(() => {}); });
 document.addEventListener('mouseup', () => { ACS.drag = false; ACS.cdrag = false; });
 // ── 🔐 قفل الشاشة بكود التليجرام: ساعة واحدة وبعدها تتقفل لوحدها (التنفيذ الحقيقى على السيرفر فى acs_gate)
@@ -12124,6 +12129,11 @@ function acsLockTimer(gs){ const L = ACS.lock; clearInterval(L.tm); L.tm = null;
   tick(); L.tm = setInterval(tick, 1000); }
 async function acsLockManual(){ try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); if (ACS.dirty) await acsSave(true); } catch (e) { if (!confirm('فيه تعديل متحفظش (' + e.message + ') — تقفل برضه؟')) return; }
   try { await rpcSecure('acs_access_lock', {}); } catch (e) {} acsLockNow(); }
+// قفل عند إغلاق الشاشة (تاب التسوية / كل التابات / تسجيل الخروج): يحفظ، يلغى الفتح على السيرفر، يمسح البيانات، ويغيّر المفتاح
+function acsLockClose(){ const L = ACS.lock; if (!ACS.st && !L.until) return Promise.resolve();
+  L.closing = (async () => { try { if (ACS.dirty) await acsSave(true); } catch (e) {} try { await rpcSecure('acs_access_lock', {}); } catch (e) {}
+    acsLockTimer(null); acsWipe(); L.on = false; acsKeyNew(); const el = document.getElementById('acs-body'), tb = document.getElementById('acs-tabs'); if (el) el.innerHTML = ''; if (tb) tb.innerHTML = ''; L.closing = null; })();
+  return L.closing; }
 function acsLockNow(){ if (ACS.lock.on) return; ACS.lock.on = true; acsLockTimer(null); ACS.lock.on = true; acsWipe(); acsLockShow(null); }
 async function acsLockShow(gs){ ACS.lock.on = true; acsLockTimer(null); ACS.lock.on = true; if (ACS.st) acsWipe();
   const el = document.getElementById('acs-body'), tb = document.getElementById('acs-tabs'); if (tb) tb.innerHTML = ''; ['acsCloseBtn'].forEach(id => { const e = document.getElementById(id); if (e) e.style.display = 'none'; }); if (!el) return;
@@ -21716,6 +21726,7 @@ function closeTab(navId){
 }
 
 function finalizeCloseTab(navId){
+  if (navId === 'settle' && typeof acsLockClose === 'function') { try { acsLockClose(); } catch (e) {} }   // 🔐 قفل تسوية الحسابات مع إغلاق التاب
   openTabs = openTabs.filter(t => t.id !== navId);
   delete sectionSnapshots['sec-' + navId];
   if (activeTabId === navId){
@@ -21743,6 +21754,7 @@ function closeAllTabsConfirm(){
 }
 
 function finalizeCloseAll(){
+  if (typeof acsLockClose === 'function') { try { acsLockClose(); } catch (e) {} }
   openTabs = [];
   sectionSnapshots = {};
   activeTabId = null;
