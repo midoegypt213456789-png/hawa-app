@@ -12026,7 +12026,7 @@ function acsPrevRender(){
   acsFdFrame();
 }
 function acsPrevReset(){ acsFdPush(); ACS.fd.f = acsFreeDef(ACS.pt); ACS.fd.sel = ACS.fd.sub = null; ACS.pNote = 'رجع للشكل الأصلى — اضغط «حفظ» لو عاوز تثبّته'; acsFdFrame(); }
-function acsPrevSave(){ if (!(ACS.st && ACS.st.can_edit)) return; ACS.pt = acsFdT(); delete ACS.pt.layout; const L = acsTpls().map(x => ({ ...x })); L[ACS.pi] = { ...ACS.pt }; acsTplSave(L, ACS.pi); ACS.pNote = '✔ اتحفظ — ده بقى شكل القالب «' + (ACS.pt.name || '') + '»'; acsFdBar(); }
+function acsPrevSave(){ if (!(ACS.st && ACS.st.can_edit)) return; ACS.pt = acsFdT(); delete ACS.pt.layout; const L = acsTpls().map(x => ({ ...x })); L[ACS.pi] = { ...ACS.pt }; acsTplSave(L, ACS.pi); const nm = ACS.pt.name || ''; ACS.pNote = ''; acsPrintDlgRender(); acsSaveMsg('✔ اتحفظ شكل القالب «' + nm + '»'); }   // الحفظ بيقفل المصمم ويرجع لنافذة الطباعة
 function acsColRename(k){ if (!(ACS.st && ACS.st.can_edit)) return; const cur = acsColLbl(k), v = prompt('اسم العمود:', cur); if (v == null) return; acsRepSet('label', 'c_' + k, v); acsRender(); }
 // بيانات الطباعة: مدة متصفّية (من السيرفر) أو الشيت الحالى («اللى ظاهر» أو «كل المدة المفتوحة»)
 function acsPrintDoc(tpl, D){
