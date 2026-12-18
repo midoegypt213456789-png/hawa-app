@@ -11900,6 +11900,7 @@ function acsFreeHtml(doc, tpl, design){
     if (st.b != null) css += `${q} .in,${q} .in *{font-weight:${st.b ? 800 : 400}!important}`;
     if (st.i != null) css += `${q} .in,${q} .in *{font-style:${st.i ? 'italic' : 'normal'}!important}`;
     if (['right', 'center', 'left'].includes(st.al)) css += `${q} .in,${q} .in *{text-align:${st.al}!important}${q} .hd{justify-content:${st.al === 'center' ? 'center' : st.al === 'left' ? 'flex-end' : 'flex-start'}}`;
+    if (+it.vw > 0) css += `${q} .acs-sum td.v{width:${Math.min(400, Math.max(8, +it.vw))}mm}`;
     if (st.bd) css += `${q}{border:1.6px solid #000;padding:1mm 1.5mm}`; if (st.bg) css += `${q}{background:#e6e6e6}`;
     const inner = it.type === 'line' ? `<div class="ln"></div>` : it.type === 'text' ? (design ? `<div class="tx acs-ed" contenteditable="true" spellcheck="false" onblur="parent.acsFdSet('${id}',{txt:this.innerText},1)">${escAttr(it.txt || '')}</div>` : `<div class="tx">${escAttr(it.txt || '')}</div>`) : B[id];
     const x = Math.max(0, +it.x || 0), y = +it.y || 0, w = Math.max(8, +it.w || 40);
@@ -11925,6 +11926,7 @@ ${design ? `html{background:#6f6f6f}body{background:#6f6f6f;padding:14px 0 60px}
 .hz{position:absolute;top:0;bottom:0;width:9px;background:#4a90d9;opacity:.8;border-radius:3px;cursor:ew-resize;z-index:8;display:none}.hz:hover{opacity:1}.hz.l{left:-6px}.hz.r{right:-6px}.it.sel>.hz{display:block}
 .tag{position:absolute;top:-19px;left:0;background:#4a90d9;color:#fff;font:700 11px Cairo,Tahoma;padding:0 8px;border-radius:5px 5px 0 0;display:none;white-space:nowrap;direction:rtl}.it.sel>.tag{display:block}
 .cz{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:7}.cz:hover{background:#4a90d9}
+.in{position:relative}.vz{position:absolute;width:9px;margin-left:-5px;cursor:col-resize;z-index:7}.vz:hover,.vz.on{background:#4a90d9;opacity:.75}
 .acs-ed{outline:0;cursor:text}.acs-ed:hover{background:#eef5ff}.acs-ed:focus{background:#fff3c4}.acs-ed.sub{box-shadow:0 0 0 1.5px #c9a84c}#mm{position:absolute;width:100mm;height:0;visibility:hidden}` : ''}</style></head><body>
 <div class="pg" id="pg">${design ? '<div id="mm"></div>' : ''}<div class="zt" id="zt">${html.top}</div>${html.sheet || `<div id="it-sheet-x" style="height:0"></div>`}<div class="zb" id="zb">${html.bot}</div></div>
 <scr${''}ipt>${fit}${design ? acsFreeScript() : ''}</scr${''}ipt></body></html>`;
@@ -11934,6 +11936,8 @@ function acsFreeScript(){ return `
 (function(){var P=parent,MM=document.getElementById('mm').getBoundingClientRect().width/100,pg=document.getElementById('pg'),zt=document.getElementById('zt'),zb=document.getElementById('zb'),sh=document.getElementById('it-sheet'),INF=P.acsFdInfo(),NM=INF.names,drag=null,sel=null;
 var snap=function(px){return Math.round(px/MM)*MM;},mm=function(px){return Math.round(px/MM*2)/2;};
 document.querySelectorAll('.it').forEach(function(it){var id=it.dataset.id;it.insertAdjacentHTML('beforeend','<i class="hz l"></i><i class="hz r"></i><span class="tag">'+(NM[id]||(it.querySelector('.ln')?'خط':'نص'))+'</span>');});
+function vzPut(){document.querySelectorAll('.vz').forEach(function(e){e.remove();});document.querySelectorAll('.it .acs-sum').forEach(function(tb){var td=tb.querySelector('td.v');if(!td)return;var h=document.createElement('i');h.className='vz';h.title='اسحب المسطرة يمين/شمال';h.style.left=(tb.offsetLeft+td.offsetLeft+td.offsetWidth)+'px';h.style.top=tb.offsetTop+'px';h.style.height=tb.offsetHeight+'px';tb.parentNode.appendChild(h);h._tb=tb;});}
+vzPut();window.addEventListener('load',vzPut);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(vzPut);
 function pick(it,sub){document.querySelectorAll('.it.sel').forEach(function(e){e.classList.remove('sel');});document.querySelectorAll('.acs-ed.sub').forEach(function(e){e.classList.remove('sub');});sel=it||null;if(it)it.classList.add('sel');if(sub)sub.classList.add('sub');P.acsFdSel(it?it.dataset.id:null,sub?sub.dataset.lk:null);}
 var s0=INF.sel;if(s0){var e0=document.getElementById('it-'+s0);if(e0){sel=e0;e0.classList.add('sel');var k0=INF.sub;if(k0)e0.querySelectorAll('[data-lk]').forEach(function(x){if(x.dataset.lk===k0)x.classList.add('sub');});}}
 var z0=function(){return zt.getBoundingClientRect().top;};function shBot(){return sh?sh.getBoundingClientRect().bottom-z0():zb.getBoundingClientRect().top-z0();}
@@ -11941,11 +11945,13 @@ function pageTop(it){return it.getBoundingClientRect().top-z0();}
 function commit(it){var id=it.dataset.id;if(id==='sheet'){P.acsFdSet('sheet',{x:mm(parseFloat(it.style.marginLeft)||0),y:mm(zt.offsetHeight),w:mm(it.offsetWidth)});acsFit();return;}
   var top=pageTop(it),bot=shBot(),a=sh?(top>=bot-1?'sheet':'top'):it.dataset.a,y=a==='sheet'?top-bot:top;P.acsFdSet(id,{x:mm(it.offsetLeft),y:mm(y),w:mm(it.offsetWidth),a:a},0,a!==it.dataset.a);acsFit();}
 document.addEventListener('mousedown',function(e){if(e.button!==0)return;var t=e.target,cz=t.closest('.cz'),hz=t.closest('.hz'),it=t.closest('.it');
+  var vz=t.closest('.vz');if(vz){var vi=vz.closest('.it'),vtd=vz._tb.querySelector('td.v'),zz=parseFloat(getComputedStyle(vi.querySelector('.in')).zoom)||1;if(sel!==vi)pick(vi);vz.classList.add('on');drag={t:'v',it:vi,vz:vz,tb:vz._tb,x0:e.clientX,w0:vtd.offsetWidth,z:zz,max:vz._tb.offsetWidth-30};e.preventDefault();return;}
   if(cz){var th=cz.parentNode;drag={t:'c',th:th,k:cz.dataset.k,x0:e.clientX,w0:th.offsetWidth};e.preventDefault();return;}
   if(!it){pick(null);return;}var sub=t.closest('[data-lk]');if(sel!==it||sub||document.querySelector('.acs-ed.sub'))pick(it,sub);
   if(hz){drag={t:'w',it:it,side:hz.classList.contains('l')?'l':'r',x0:e.clientX,l0:it.dataset.id==='sheet'?(parseFloat(getComputedStyle(it).marginLeft)||0):it.offsetLeft,w0:it.offsetWidth};e.preventDefault();return;}
   drag={t:'m',it:it,x0:e.clientX,y0:e.clientY,l0:it.dataset.id==='sheet'?(parseFloat(getComputedStyle(it).marginLeft)||0):it.offsetLeft,t0:it.dataset.id==='sheet'?zt.offsetHeight:it.offsetTop,mv:false};});
 document.addEventListener('mousemove',function(e){if(!drag)return;var dx=e.clientX-drag.x0,dy=e.clientY-(drag.y0||0),it=drag.it,W=pg.clientWidth-2*parseFloat(getComputedStyle(pg).paddingLeft);
+  if(drag.t==='v'){e.preventDefault();var vw=Math.max(30,Math.min(drag.max,drag.w0+dx/drag.z));drag.w=vw;drag.tb.querySelectorAll('td.v').forEach(function(c){c.style.width=vw+'px';});var c0=drag.tb.querySelector('td.v');drag.vz.style.left=(drag.tb.offsetLeft+c0.offsetLeft+c0.offsetWidth)+'px';return;}
   if(drag.t==='c'){var w=Math.max(20,drag.w0-dx);drag.th.style.width=w+'px';drag.w=w;e.preventDefault();return;}
   if(drag.t==='w'){e.preventDefault();var l=drag.l0,w2=drag.w0;if(drag.side==='r')w2=snap(Math.max(8*MM,Math.min(W-l,drag.w0+dx)));else{l=snap(Math.max(0,Math.min(drag.l0+drag.w0-8*MM,drag.l0+dx)));w2=drag.l0+drag.w0-l;}
     it.style.width=w2+'px';if(it.dataset.id==='sheet')it.style.marginLeft=l+'px';else it.style.left=l+'px';drag.ch=true;acsFit();return;}
@@ -11953,7 +11959,7 @@ document.addEventListener('mousemove',function(e){if(!drag)return;var dx=e.clien
   e.preventDefault();var s=getSelection();if(s)s.removeAllRanges();var nl=snap(Math.max(0,Math.min(W-it.offsetWidth,drag.l0+dx)));
   if(it.dataset.id==='sheet'){it.style.marginLeft=nl+'px';zt.style.height=snap(Math.max(0,drag.t0+dy))+'px';}
   else{var nt=snap(drag.t0+dy);if(it.dataset.a!=='sheet')nt=Math.max(0,nt);else nt=Math.max(-zb.offsetTop,nt);it.style.left=nl+'px';it.style.top=nt+'px';}});
-document.addEventListener('mouseup',function(){if(!drag)return;var d=drag;drag=null;if(d.t==='c'){if(d.w){var z=parseFloat(getComputedStyle(sh.querySelector('.in')).zoom)||1;P.acsFdCol(d.k,mm(d.w/z));}return;}
+document.addEventListener('mouseup',function(){if(!drag)return;var d=drag;drag=null;if(d.t==='v'){d.vz.classList.remove('on');if(d.w){var cv=d.tb.querySelector('td.v');P.acsFdSet(d.it.dataset.id,{vw:Math.round(cv.offsetWidth/MM*2)/2});vzPut();acsFit();}return;}if(d.t==='c'){if(d.w){var z=parseFloat(getComputedStyle(sh.querySelector('.in')).zoom)||1;P.acsFdCol(d.k,mm(d.w/z));}return;}
   d.it.classList.remove('drg');if(d.mv||d.ch)commit(d.it);});
 document.addEventListener('keydown',function(e){var ae=document.activeElement,typing=ae&&ae.isContentEditable,k=(e.key||''),c=e.ctrlKey||e.metaKey;
   if(c&&e.code==='KeyZ'&&!typing){e.preventDefault();P.acsFdUndo();return;}if(c&&e.code==='KeyP'){e.preventDefault();P.acsFdPrint();return;}if(c&&e.code==='KeyS'){e.preventDefault();P.acsPrevSave();return;}
