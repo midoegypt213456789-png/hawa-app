@@ -3844,6 +3844,7 @@ textarea.qt-inp{line-height:1.8;resize:vertical}
           <div class="page-sub">اكتب <b>=</b> قبل أى عملية (‎=100000*54.4‎) · F2 للتعديل جوه الخانة · <b>كليك يمين</b> للقايمة (إخفاء/إظهار/فلتر/إدراج) · ▼ فلتر على أى عمود</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <span id="acsLockChip" style="display:none;align-items:center;gap:6px;border:1.5px solid #4CAF7D;border-radius:10px;padding:4px 10px;font-size:13px;font-weight:700;color:#4CAF7D;white-space:nowrap"></span>
           <button class="add-btn" id="acsThemeBtn" style="background:transparent;border:1.5px solid rgba(201,168,76,0.4);color:var(--gold)" onclick="acsTheme(true)" title="تبديل بين الوضع النهارى والليلى">☀️ نهارى</button>
           <button class="add-btn" style="background:transparent;border:1.5px solid rgba(201,168,76,0.4);color:var(--gold)" onclick="acsReload()">🔄 تحديث</button>
           <button class="add-btn" style="background:transparent;border:1.5px solid rgba(201,168,76,0.4);color:var(--gold)" onclick="acsPrintDlg()">🖨️ طباعة</button>
@@ -6286,6 +6287,7 @@ async function rpcSecure(fn, args){
   if(r.ok && /^erp_(inv|rcpt|stl|sret|del|chk)[a-z_]*_(save|cancel|set|collect|status)$|^erp_regdoc_notify$/.test(fn) && typeof erPdfKick==='function'){ try{ erPdfKick(); }catch(e){} }
   if(!r.ok){ const msg=(j&&(j.message||j.error))||txt||('HTTP '+r.status);
     if(/جلسة غير صالحة/.test(msg)) staffSessExpired();
+    if(/ACS_LOCKED/.test(msg) && typeof acsLockNow==='function'){ try{ acsLockNow(); }catch(e){} throw new Error('🔒 الشاشة مقفولة — محتاجة كود التليجرام'); }
     throw new Error(msg); }
   return j;
 }
@@ -11231,7 +11233,7 @@ function ctNotifyLine(k){
 // ════════════════════════════════════════════════════════════════
 // 🧮 تسوية حسابات — دفاتر وارد/منصرف زى الإكسل + تصفية بملخص + مدد مخفية
 // ════════════════════════════════════════════════════════════════
-const ACS = { st: null, bi: 0, rows: [], extras: [], dirty: false, saving: false, timer: null, q: '', flt: {}, fk: null, fq: '', fItems: [], sel: new Set(), selA: null, drag: false, cs: null, cdrag: false, undo: null, hidden: null, showHidden: false, stale: false, view: null };
+const ACS = { st: null, bi: 0, rows: [], extras: [], dirty: false, saving: false, timer: null, q: '', flt: {}, fk: null, fq: '', fItems: [], sel: new Set(), selA: null, drag: false, cs: null, cdrag: false, undo: null, lock: { on: false, until: 0, off: 0, tm: null, saved: false }, hidden: null, showHidden: false, stale: false, view: null };
 const ACS_MON = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const acsCan = () => !!(ACS.st && ACS.st.can_edit) && !ACS.stale;
 const acsBook = () => (ACS.st && ACS.st.books && ACS.st.books[ACS.bi]) || null;
@@ -11279,8 +11281,13 @@ async function acsLoad(force){
   if (ACS.st && !force) { acsRender(); return; }
   if (ACS.dirty && !ACS.stale) { try { await acsSave(true); } catch (e) {} }
   el.innerHTML = emptyBox('⏳ جارى التحميل...');
-  try { ACS.st = await rpcSecure('acs_state', {}); }
-  catch (e) { el.innerHTML = emptyBox('❌ ' + escAttr(e.message)); document.getElementById('acs-tabs').innerHTML = ''; return; }
+  // 🔐 بوابة كود التليجرام: السيرفر هو اللى بيقفل؛ هنا بنعرض شاشة القفل والعدّاد بس
+  let gs = null; try { gs = await rpcSecure('acs_access_status', {}); } catch (e) { gs = null; }
+  if (gs && gs.enforced && !gs.open) { acsLockShow(gs); return; }
+  if (gs && gs.tg) ACS.lock.tg = gs.tg; ACS.lock.on = false;
+  acsLockTimer(gs && gs.enforced && gs.open ? gs : null);
+  let st0; try { st0 = await rpcSecure('acs_state', {}); if (ACS.lock.on) return; ACS.st = st0; }
+  catch (e) { if (ACS.lock.on) return; el.innerHTML = emptyBox('❌ ' + escAttr(e.message)); document.getElementById('acs-tabs').innerHTML = ''; return; }
   ACS.stale = false; ACS.dirty = false;
   if (ACS.bi >= (ACS.st.books || []).length) ACS.bi = 0;
   acsPick(ACS.bi, true);
@@ -11716,7 +11723,7 @@ const ACS_TPL0 = [
   { name: 'الملخص بس', sheet: false, scope: 'period', cols: [], opening: false, sheetBal: false, summary: 'full', extras: true, sumPage: false }];
 function acsTpls(){ const b = acsBook(), t = ((b && b.report) || {}).tpls; return Array.isArray(t) && t.length ? t : ACS_TPL0.map(x => ({ ...x })); }
 function acsTplSave(list, idx){ const b = acsBook(); if (!b) return; b.report = b.report || {}; b.report.tpls = list; b.report.tplLast = idx; acsRepSave(); }
-function acsPrintDlg(D, back){
+function acsPrintDlg(D, back){ if (ACS.lock.on || !acsBook()) return;
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   const b = acsBook(), L = acsTpls(); ACS.pD = D || null; ACS.pBack = back || null; ACS.pi = Math.min(L.length - 1, Math.max(0, +((b.report || {}).tplLast) || 0)); ACS.pt = { ...L[ACS.pi] }; acsPrintDlgRender();
 }
@@ -12096,6 +12103,46 @@ async function acsReopen(id){
 window.addEventListener('beforeunload', ev => { if (ACS.dirty && acsCan()) { try { const b = acsBook(); fetch(`${SB}/rest/v1/rpc/acs_period_save`, { method: 'POST', keepalive: true, headers: { ...HDR, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: SESSION_TOKEN, p_id: b.open.id, p_rev: b.open.rev, p: acsPayload() }) }); } catch (e) {} ev.preventDefault(); ev.returnValue = ''; } });
 document.addEventListener('visibilitychange', () => { if (document.hidden && ACS.dirty) acsSave().catch(() => {}); });
 document.addEventListener('mouseup', () => { ACS.drag = false; ACS.cdrag = false; });
+// ── 🔐 قفل الشاشة بكود التليجرام: ساعة واحدة وبعدها تتقفل لوحدها (التنفيذ الحقيقى على السيرفر فى acs_gate)
+function acsWipe(){ clearTimeout(ACS.timer); ACS.st = null; ACS.rows = []; ACS.extras = []; ACS.hidden = null; ACS.showHidden = false; ACS.showSet = null; ACS.cs = null; ACS.undo = null; ACS.sel = new Set(); ACS.dirty = false; ACS.stale = false; ACS.flt = {}; ACS.q = ''; ACS.pt = null; ACS.pD = null; ACS.fd = null;
+  try { closeModal('acsModal'); } catch (e) {} ['acsModalBody', 'acsModalBtns'].forEach(id => { const e = document.getElementById(id); if (e) e.innerHTML = ''; });
+  ['acs-ctx', 'acs-flt', 'acs-sug', 'acs-csinfo'].forEach(id => { const e = document.getElementById(id); if (e) e.remove(); }); }
+function acsLockTimer(gs){ const L = ACS.lock; clearInterval(L.tm); L.tm = null; const chip = document.getElementById('acsLockChip');
+  if (!gs) { L.until = 0; if (chip) chip.style.display = 'none'; return; }
+  L.saved = false; L.until = Date.parse(gs.until); L.off = Date.parse(gs.now) - Date.now();
+  const tick = () => { const left = Math.floor((L.until - (Date.now() + L.off)) / 1000);
+    if (left <= 0) { acsLockNow(); return; }
+    if (left <= 45 && !L.saved) { L.saved = true; if (document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('acs-c')) document.activeElement.blur(); if (ACS.dirty) acsSave(true).catch(() => {}); }
+    if (chip) { chip.style.display = 'inline-flex'; chip.style.borderColor = chip.style.color = left <= 300 ? '#E05555' : '#4CAF7D';
+      chip.innerHTML = `🔓 باقى ${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')} <button type="button" class="acs-mini" onclick="acsLockManual()" title="اقفل الشاشة دلوقتى">🔒 قفل</button>`; } };
+  tick(); L.tm = setInterval(tick, 1000); }
+async function acsLockManual(){ try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); if (ACS.dirty) await acsSave(true); } catch (e) { if (!confirm('فيه تعديل متحفظش (' + e.message + ') — تقفل برضه؟')) return; }
+  try { await rpcSecure('acs_access_lock', {}); } catch (e) {} acsLockNow(); }
+function acsLockNow(){ if (ACS.lock.on) return; ACS.lock.on = true; acsLockTimer(null); ACS.lock.on = true; acsWipe(); acsLockShow(null); }
+async function acsLockShow(gs){ ACS.lock.on = true; acsLockTimer(null); ACS.lock.on = true; if (ACS.st) acsWipe();
+  const el = document.getElementById('acs-body'), tb = document.getElementById('acs-tabs'); if (tb) tb.innerHTML = ''; ['acsCloseBtn'].forEach(id => { const e = document.getElementById(id); if (e) e.style.display = 'none'; }); if (!el) return;
+  if (!gs) { if (ACS.lock.tg) gs = { has_tg: true, tg: ACS.lock.tg }; else { try { gs = await rpcSecure('acs_access_status', {}); } catch (e) { gs = {}; } } }
+  if (gs && gs.tg) ACS.lock.tg = gs.tg;
+  el.innerHTML = `<div style="margin:auto;max-width:430px;width:100%;text-align:center;border:1.5px solid var(--border);border-radius:16px;padding:26px 22px;background:var(--dark2)">
+      <div style="font-size:46px;line-height:1">🔒</div><div style="font-size:18px;font-weight:800;color:var(--gold);margin:8px 0 4px">الشاشة مقفولة</div>
+      <div style="font-size:13px;color:var(--text-dim);margin-bottom:14px">الدخول بكود بيتبعت على تليجرامك${gs && gs.tg ? ` (${escAttr(gs.tg)})` : ''} — صالح 5 دقايق، والشاشة بتتقفل لوحدها بعد ساعة.</div>
+      ${gs && gs.has_tg === false ? `<div style="color:#E05555;font-weight:700;font-size:13.5px">حسابك مش مربوط بتليجرام — مينفعش يتبعتلك كود.</div>` : `
+      <button class="add-btn" id="acs-lk-req" style="width:100%;justify-content:center" onclick="acsLockReq()">📲 ابعت الكود على تليجرامى</button>
+      <input id="acs-lk-code" class="filter-inp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="• • • • • •" disabled
+        style="width:100%;margin-top:12px;text-align:center;font-size:26px;letter-spacing:10px;font-weight:800;direction:ltr" oninput="this.value=acsDig(this.value).replace(/[^0-9]/g,'').slice(0,6);if(this.value.length===6)acsLockVerify()" onkeydown="if(event.key==='Enter')acsLockVerify()">
+      <button class="add-btn" id="acs-lk-ok" style="width:100%;justify-content:center;margin-top:10px;display:none" onclick="acsLockVerify()">🔓 افتح</button>`}
+      <div id="acs-lk-msg" style="min-height:20px;margin-top:10px;font-size:13px;font-weight:700"></div></div>`;
+}
+function acsLockMsg(t, bad){ const m = document.getElementById('acs-lk-msg'); if (m) { m.textContent = t || ''; m.style.color = bad ? '#E05555' : '#4CAF7D'; } }
+async function acsLockReq(){ const b = document.getElementById('acs-lk-req'), inp = document.getElementById('acs-lk-code'), ok = document.getElementById('acs-lk-ok'); if (!b || b.disabled) return; b.disabled = true; acsLockMsg('⏳ بيبعت...');
+  let r; try { r = await rpcSecure('acs_access_request', {}); } catch (e) { r = { error: e.message }; }
+  if (!r || r.error) { acsLockMsg('❌ ' + ((r && r.error) || 'محصلش إرسال'), true); b.disabled = false; return; }
+  acsLockMsg('✔ الكود اتبعت على تليجرام ' + (r.tg || '') + ' — اكتبه هنا'); if (inp) { inp.disabled = false; inp.value = ''; inp.focus(); } if (ok) ok.style.display = '';
+  let n = 60; const lbl = '📲 ابعت كود جديد'; clearInterval(ACS.lock.rs); ACS.lock.rs = setInterval(() => { const x = document.getElementById('acs-lk-req'); if (!x) { clearInterval(ACS.lock.rs); return; } n--; if (n <= 0) { clearInterval(ACS.lock.rs); x.disabled = false; x.textContent = lbl; } else x.textContent = `${lbl} (${n})`; }, 1000); b.textContent = `${lbl} (60)`; }
+async function acsLockVerify(){ const inp = document.getElementById('acs-lk-code'); if (!inp || inp.disabled || ACS.lock.busy) return; const c = inp.value.trim(); if (!/^[0-9]{6}$/.test(c)) { acsLockMsg('اكتب الـ 6 أرقام', true); return; }
+  ACS.lock.busy = true; acsLockMsg('⏳ بيتأكد...'); let r; try { r = await rpcSecure('acs_access_verify', { p_code: c }); } catch (e) { r = { error: e.message }; } ACS.lock.busy = false;
+  if (!r || !r.ok) { acsLockMsg('❌ ' + ((r && r.error) || 'الكود مش مظبوط'), true); inp.value = ''; inp.focus(); return; }
+  clearInterval(ACS.lock.rs); ACS.lock.on = false; await acsLoad(true); }
 // وضع نهارى / ليلى لشاشة التسوية (بيتحفظ على الجهاز)
 function acsTheme(toggle){ let day = false; try { day = localStorage.getItem('acs_theme') === 'day'; } catch (e) {}
   if (toggle) { day = !day; try { localStorage.setItem('acs_theme', day ? 'day' : 'night'); } catch (e) {} }
