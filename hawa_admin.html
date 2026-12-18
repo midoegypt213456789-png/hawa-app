@@ -2937,6 +2937,8 @@ textarea.qt-inp{line-height:1.8;resize:vertical}
           </select>
           <select class="filter-inp" id="bk-search-mode" onchange="filterBookingsLocal()" style="width:120px">
             <option value="contains">يحتوي على</option>
+            <option value="starts">يبدأ بـ</option>
+            <option value="ends">ينتهى بـ</option>
             <option value="not">لا يحتوي على</option>
             <option value="exact">تطابق تام</option>
           </select>
@@ -3051,6 +3053,8 @@ textarea.qt-inp{line-height:1.8;resize:vertical}
           </select>
           <select class="filter-inp" id="cl-search-mode" onchange="filterClients()" style="width:120px">
             <option value="contains">يحتوي على</option>
+            <option value="starts">يبدأ بـ</option>
+            <option value="ends">ينتهى بـ</option>
             <option value="not">لا يحتوي على</option>
             <option value="exact">تطابق تام</option>
           </select>
@@ -7661,6 +7665,8 @@ async function loadBookings(){
 function matchSearch(values, term, mode){
   const vals=(values||[]).map(v=>(v==null?'':String(v)).toLowerCase());
   if(mode==='exact') return vals.some(v=>v===term);
+  if(mode==='starts') return vals.some(v=>v.trim().startsWith(term));
+  if(mode==='ends')   return vals.some(v=>v.trim().endsWith(term));
   if(mode==='not')   return !vals.some(v=>v.includes(term));
   return vals.some(v=>v.includes(term));
 }
