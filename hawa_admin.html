@@ -12152,6 +12152,12 @@ async function acsLockShow(gs){ ACS.lock.on = true; acsLockTimer(null); ACS.lock
 function acsLockMsg(t, bad){ const m = document.getElementById('acs-lk-msg'); if (m) { m.textContent = t || ''; m.style.color = bad ? '#E05555' : '#4CAF7D'; } }
 async function acsLockReq(){ const b = document.getElementById('acs-lk-req'), inp = document.getElementById('acs-lk-code'), ok = document.getElementById('acs-lk-ok'); if (!b || b.disabled) return; b.disabled = true; acsLockMsg('⏳ بيبعت...');
   let r; try { r = await rpcSecure('acs_access_request', {}); } catch (e) { r = { error: e.message }; }
+  if (r && r.error && r.wait > 0) {   // ممنوع مؤقتاً: عدّاد تنازلى بالوقت الباقى فعلاً، والزرار يرجع لوحده
+    const why = r.why === 'fails' ? 'محاولات غلط كتير' : 'طلبت أكواد كتير', end = Date.now() + r.wait * 1000; clearInterval(ACS.lock.ws);
+    const tick = () => { const x = document.getElementById('acs-lk-req'); if (!x) { clearInterval(ACS.lock.ws); return; } const left = Math.ceil((end - Date.now()) / 1000);
+      if (left <= 0) { clearInterval(ACS.lock.ws); x.disabled = false; acsLockMsg('✔ تقدر تطلب كود دلوقتى'); return; }
+      acsLockMsg(`❌ ${why} — فاضل ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, true); };
+    tick(); ACS.lock.ws = setInterval(tick, 1000); return; }
   if (!r || r.error) { acsLockMsg('❌ ' + ((r && r.error) || 'محصلش إرسال'), true); b.disabled = false; return; }
   acsLockMsg('✔ الكود اتبعت على تليجرام ' + (r.tg || '') + ' — اكتبه هنا'); if (inp) { inp.disabled = false; inp.value = ''; inp.focus(); } if (ok) ok.style.display = '';
   let n = 60; const lbl = '📲 ابعت كود جديد'; clearInterval(ACS.lock.rs); ACS.lock.rs = setInterval(() => { const x = document.getElementById('acs-lk-req'); if (!x) { clearInterval(ACS.lock.rs); return; } n--; if (n <= 0) { clearInterval(ACS.lock.rs); x.disabled = false; x.textContent = lbl; } else x.textContent = `${lbl} (${n})`; }, 1000); b.textContent = `${lbl} (60)`; }
