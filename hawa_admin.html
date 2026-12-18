@@ -11278,6 +11278,9 @@ function acsRender(){
   const exb = document.getElementById('acs-exb'); if (exb) exb.addEventListener('keydown', ev => { const t = ev.target; if (!t.classList || !t.classList.contains('acs-x')) return;
     const all = [...exb.querySelectorAll('input')], n = all.indexOf(t); let j = -1;
     if (ev.key === 'Enter' || ev.key === 'ArrowDown') j = n + 2; else if (ev.key === 'ArrowUp') j = n - 2;
+    else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { const left = ev.key === 'ArrowLeft', isLbl = t.classList.contains('lbl'), len = t.value.length, a = t.selectionStart, b = t.selectionEnd;
+      const full = len === 0 || (a === 0 && b === len), edge = a === b && (isLbl ? (left ? a === len : a === 0) : (left ? a === 0 : a === len));
+      if ((full || edge) && ((isLbl && left) || (!isLbl && !left))) j = isLbl ? n + 1 : n - 1; }
     if (j >= 0) { ev.preventDefault(); t.blur(); const nx = exb.querySelectorAll('input')[j]; if (nx) { nx.focus(); try { nx.select(); } catch (x) {} } } });
 }
 function acsOpeningShow(){ const o = document.getElementById('acs-open'); if (!o || document.activeElement === o) return; const c = acsEval(ACS.openingRaw); o.classList.toggle('acs-bad', c.err); o.value = c.err ? ACS.openingRaw : acsFmt(c.v); }
