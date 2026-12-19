@@ -3773,7 +3773,7 @@ textarea.qt-inp{line-height:1.8;resize:vertical}
         #sec-settle .acs-c[data-ed]:focus,#sec-settle .acs-c[data-ty]:focus{background:rgba(201,168,76,.12);box-shadow:inset 0 0 0 2px var(--gold);caret-color:auto;cursor:text}
         #sec-settle .acs-c{cursor:cell}
         #sec-settle .acs-t td.acs-cs{background:rgba(74,144,217,.24)}
-        .acs-csinfo{position:fixed;left:24px;bottom:64px;z-index:120;background:var(--dark2);border:1.5px solid #4A90D9;color:var(--text);border-radius:10px;padding:5px 12px;font-family:'Cairo',sans-serif;font-size:12.5px;font-weight:700;direction:rtl;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+        .acs-csinfo{position:fixed;left:24px;bottom:64px;z-index:120;background:var(--dark2);border:1.5px solid #4A90D9;color:var(--text);border-radius:10px;padding:6px 14px;font-family:'Cairo',sans-serif;font-size:14px;font-weight:600;direction:rtl;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.5);display:flex;gap:16px;align-items:center}.acs-csinfo b{color:#4A90D9;font-weight:800;direction:ltr;display:inline-block;margin-inline-start:4px}
         #sec-settle .acs-c[data-k="in"],#sec-settle .acs-c[data-k="out"],.acs-x{direction:ltr}
         #sec-settle .acs-c[data-k="in"]{color:#7fd6a4}
         #sec-settle .acs-c.acs-f{font-style:italic}
@@ -11529,9 +11529,17 @@ function acsCsN(){ const cs = ACS.cs; if (!cs) return 0; if (cs.a.i === cs.b.i &
 function acsCsPaint(){ const tb = document.getElementById('acs-tb'); if (!tb) return; tb.querySelectorAll('td.acs-cs').forEach(td => td.classList.remove('acs-cs'));
   if (acsCsN() > 1) acsCsCells().forEach(c => { const td = c.tr.querySelector(`td[data-k="${c.k}"]`); if (td) td.classList.add('acs-cs'); });
   const n = acsCsN(); let info = document.getElementById('acs-csinfo'); if (n <= 1 || !document.getElementById('sec-settle').classList.contains('active')) { if (info) info.remove(); }
-  if (n > 1) { let tin = 0, tout = 0; acsCsCells().forEach(c => { if (c.k === 'in' || c.k === 'out') { const v = Number(acsEval(ACS.rows[c.i][c.k]).v || 0); if (c.k === 'in') tin += v; else tout += v; } });
+  if (n > 1) { const S = acsCsSum();
     if (!info) { info = document.createElement('div'); info.id = 'acs-csinfo'; info.className = 'acs-csinfo'; document.body.appendChild(info); }
-    info.textContent = `▦ ${n} خانة محددة${tin ? ' · وارد ' + acsFmt(acsR(tin)) : ''}${tout ? ' · منصرف ' + acsFmt(acsR(tout)) : ''} — Delete يمسح`; } }
+    info.innerHTML = S.k ? `<span>المجموع <b>${acsFmt(acsR(S.sum))}</b></span><span>المتوسط <b>${acsFmt(acsR(S.sum / S.k))}</b></span><span>العدد <b>${S.k}</b></span>${S.tin && S.tout ? `<span>وارد ${acsFmt(acsR(S.tin))} · منصرف ${acsFmt(acsR(S.tout))}</span>` : ''}`
+      : `<span>▦ ${n} خانة محددة</span><span style="color:var(--text-dim)">مفيش أرقام</span>`; } }
+// جمع المحدد زى شريط الإكسل: أى خانة فيها رقم (وارد/منصرف بالمعادلة، والبيان/الملاحظة لو مكتوب فيها رقم بس)
+function acsCsSum(){ let sum = 0, k = 0, tin = 0, tout = 0;
+  acsCsCells().forEach(c => { if (c.k === 'd') return; const r = ACS.rows[c.i]; let v = null;
+    if (c.k === 'in' || c.k === 'out') { if (r[c.k]) { const e = acsEval(r[c.k]); if (e && e.v != null && isFinite(Number(e.v))) v = Number(e.v); } }
+    else { const t = acsDig(r[c.k] || '').replace(/[,\s]/g, ''); if (/^-?\d+(\.\d+)?$/.test(t)) v = Number(t); }
+    if (v == null) return; sum += v; k++; if (c.k === 'in') tin += v; else if (c.k === 'out') tout += v; });
+  return { sum, k, tin, tout }; }
 function acsCsRefocus(cs){ if (!cs) return; ACS.csKeep = true; try { acsFocusCell(cs.a.i, cs.a.k); } finally { ACS.csKeep = false; } ACS.cs = cs; acsCsPaint(); }
 function acsCellsClear(){
   if (!acsCan() || !ACS.cs) return; const cs = { a: { ...ACS.cs.a }, b: { ...ACS.cs.b } };
