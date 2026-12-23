@@ -6203,6 +6203,15 @@ async function checkBulletin() {
   if (!j.ok) { out.innerHTML = '<div class="blt-miss">' + aiEsc(aiErrMsg(j.error)) + '</div>'; return; }
   if (!j.found) {
     out.innerHTML = '<div class="blt-miss">❌ <b>الرقم ده مش موجود</b> فى أى منشور مسجل عندنا.<br>اتأكد إنك كاتب الرقم صح وجرب تانى.</div>';
+    // 🔔 سجّل الرقم: أول ما ينزل فى منشور هيوصل التاجر على تليجرام
+    try {
+      const wr = await fetch(SB + '/rest/v1/rpc/cl_bulletin_watch', { method: 'POST', headers: { ...HDR, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_client_id: user.id, p_username: user.username || '', p_num: num }) });
+      const w = await wr.json().catch(() => null);
+      if (w && w.ok && w.watching) out.insertAdjacentHTML('beforeend', w.has_tg
+        ? '<div class="blt-miss" style="margin-top:8px;border-color:rgba(74,144,217,.5);color:#cfe3f7">🔔 سجلنا الرقم — أول ما ينزل فى منشور <b>هيوصلك على تليجرام</b> بصفحته والموافقات.</div>'
+        : '<div class="blt-miss" style="margin-top:8px">🔔 سجلنا الرقم — بس حسابك مش مربوط بتليجرام، فمش هيوصلك تنبيه. اربط حسابك بالبوت عشان يوصلك.</div>');
+    } catch (e) {}
     return;
   }
   out.innerHTML = '<div class="blt-found"><div style="font-size:15px;font-weight:800;color:var(--success);margin-bottom:6px">✅ الرقم موجود!</div>' + bulletinBlockHtml(j.bulletin) + '</div>';

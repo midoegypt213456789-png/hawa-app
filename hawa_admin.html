@@ -4034,6 +4034,7 @@ textarea.qt-inp{line-height:1.8;resize:vertical}
         <button class="bl-tab" id="pl-tab-rules" onclick="plTab('rules')">⚙️ قواعد الكتب</button>
         <button class="bl-tab" id="pl-tab-legacy" onclick="plTab('legacy')">📜 الكتب القديمة</button>
         <button class="bl-tab" id="pl-tab-dev" onclick="plTab('dev')">🏛️ التنمية الصناعية</button>
+        <button class="bl-tab" id="pl-tab-watch" onclick="bwTab()">🔔 أرقام مستنية منشور <span class="bl-tab-count" id="bw-count">·</span></button>
       </div>
 
       <div id="bl-pane-list">
@@ -4093,6 +4094,7 @@ textarea.qt-inp{line-height:1.8;resize:vertical}
       <div id="pl-pane-rules" class="pl-pane" style="display:none"></div>
       <div id="pl-pane-legacy" class="pl-pane" style="display:none"></div>
       <div id="pl-pane-dev" class="pl-pane" style="display:none"></div>
+      <div id="pl-pane-watch" class="pl-pane" style="display:none"></div>
     </div>
 
     <div class="section" id="sec-quotes">
@@ -22727,7 +22729,7 @@ else{
 // الماتور = كود ماتور الشركة (2) + نفس الـ 7 أرقام
 // ════════════════════════════════════════════════════════════════
 const PL_VTYPES = ['موتسيكل','سكوتر','تروسكل','كهرباء','باجي'];
-const PL_TABS = ['letters','reports','brands','recipients','years','rules','legacy','dev'];
+const PL_TABS = ['letters','reports','brands','recipients','years','rules','legacy','dev','watch'];
 const PL = { boot:null, letters:[], bulletins:[], loaded:false, tab:'letters',
   brandFilter:'all', statusFilter:'open', q:'', wiz:null, selBrand:null, modelEdit:null,
   rep:{brand:'',model:'',vtype:'',year:'',rcp:'',status:'',from:'',to:''} };
@@ -22790,6 +22792,38 @@ function plHeads(){ const s=new Set((PL.boot&&PL.boot.brands||[]).filter(b=>b.ac
 function plHideAll(){
   PL_TABS.forEach(t=>{ const p=document.getElementById('pl-pane-'+t); if(p) p.style.display='none';
     const b=document.getElementById('pl-tab-'+t); if(b) b.classList.remove('active'); });
+}
+// 🔔 أرقام التجار اللى استعلموا عنها وملقوش منشور — أول ما المنشور ينزل بيوصلهم على تليجرام (bulletin_watch_run كل 10 دقايق)
+const BW = { st: '', q: '', t: null };
+const BW_ST = { wait: ['⏳ مستنى', '#E8C97A'], sending: ['📤 بيتبعت', '#4A90D9'], sent: ['✅ اتبعت', '#4CAF7D'], no_tg: ['📵 لقيناه — مالوش تليجرام', '#E0A055'], fail: ['❌ فشل', '#E05555'], expired: ['⌛ انتهى (90 يوم)', '#8A8580'] };
+const BW_CH = { web_tab: 'تاب الكتاب الدورى', web_ai: 'المساعد (الصفحة)', bot: 'البوت — استعلام', bot_ai: 'البوت — المساعد' };
+function bwTab(){
+  plHideAll(); ['bl-pane-list','bl-pane-add'].forEach(id=>{ const e=document.getElementById(id); if(e) e.style.display='none'; });
+  ['bl-tab-list','bl-tab-add'].forEach(id=>{ const e=document.getElementById(id); if(e) e.classList.remove('active'); });
+  const p=document.getElementById('pl-pane-watch'), b=document.getElementById('pl-tab-watch'); if(p) p.style.display='block'; if(b) b.classList.add('active');
+  if(p && !p.dataset.init){ p.dataset.init='1';
+    p.innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+        <input class="filter-inp" id="bw-q" style="flex:1;min-width:200px" placeholder="🔍 بحث بالرقم / التاجر / الكود" oninput="BW.q=this.value;clearTimeout(BW.t);BW.t=setTimeout(bwLoad,300)">
+        <div id="bw-chips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+        <button class="add-btn" style="background:transparent;border:1.5px solid rgba(201,168,76,0.4);color:var(--gold)" onclick="bwLoad()">🔄 تحديث</button></div>
+      <div style="font-size:12.5px;color:var(--text-dim);margin-bottom:8px">الرقم بيتسجل لما التاجر يستعلم ومش يلاقيه (صفحة التاجر، البوت، المساعد). كل 10 دقايق السيستم بيدوّر عليه فى المنشورات الجديدة، ولو لقاه بيبعتله على تليجرام رسالة + صفحة رقمه مظللة + الموافقات — مرة واحدة.</div>
+      <div class="tbl-wrap"><div id="bw-body">${emptyBox('⏳ جارى التحميل...')}</div></div>`; }
+  bwLoad();
+}
+async function bwLoad(){
+  const el=document.getElementById('bw-body'); if(!el) return; let r;
+  try{ r = await rpcSecure('bulletin_watch_list', { p_status: BW.st || null, p_q: BW.q || null }); }catch(e){ el.innerHTML = emptyBox('❌ ' + escAttr(e.message)); return; }
+  const C = r.counts || {}, tot = Object.values(C).reduce((a,b)=>a+Number(b||0),0), cnt=document.getElementById('bw-count'); if(cnt) cnt.textContent = C.wait || 0;
+  const chip=(k,l)=>`<button type="button" class="acs-mini" style="${BW.st===k?'background:var(--gold);color:var(--dark);border-color:var(--gold)':''}" onclick="BW.st='${k}';bwLoad()">${l}</button>`;
+  const ch=document.getElementById('bw-chips'); if(ch) ch.innerHTML = chip('', `الكل (${tot})`) + Object.keys(BW_ST).filter(k=>C[k]).map(k=>chip(k, `${BW_ST[k][0]} (${C[k]})`)).join('');
+  const R = r.rows || []; if(!R.length){ el.innerHTML = emptyBox('مفيش أرقام' + (BW.q||BW.st ? ' بالفلتر ده' : ' لسه')); return; }
+  const d = x => x ? new Date(x).toLocaleString('ar-EG',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—';
+  el.innerHTML = `<table><thead><tr><th>#</th><th>الرقم</th><th>التاجر</th><th>استعلم من</th><th>أول استعلام</th><th>مرات</th><th>الحالة</th><th>المنشور</th><th>اتبعت</th></tr></thead><tbody>${R.map((w,i)=>{ const s=BW_ST[w.status]||[w.status,'#888'];
+    return `<tr><td>${i+1}</td><td style="direction:ltr;font-weight:800;font-family:monospace">${escAttr(w.num)}</td>
+      <td>${escAttr(w.client_name||'—')}${w.company_code?` <small style="color:var(--text-dim)">(${escAttr(w.company_code)})</small>`:''}${w.has_tg?'':' <small style="color:#E0A055">📵</small>'}</td>
+      <td>${escAttr(BW_CH[w.channel]||w.channel)}</td><td>${d(w.first_at)}</td><td>${w.asks}</td>
+      <td><span style="color:${s[1]};font-weight:700">${s[0]}</span>${w.reason?`<br><small style="color:var(--text-dim)">${escAttr(w.reason)}</small>`:''}</td>
+      <td>${w.bulletin_title?`${escAttr(w.bulletin_title)} — ص ${w.page_no||''}`:'—'}</td><td>${d(w.done_at)}</td></tr>`; }).join('')}</tbody></table>`;
 }
 function plTab(which){
   plHideAll();
