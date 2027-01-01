@@ -94,6 +94,14 @@ test('تعديل حجز: الفورم بيتملى والتعديل بيتبعت
   const e = o.sent('rpc/client_booking_edit'); assert.strictEqual(e.length, 1, 'التعديل متبعتش: ' + (await body(o.p)).slice(0, 200)); assert.strictEqual(e[0].body.p_id, 77); assert.strictEqual(e[0].body.p.count, 3); assert.strictEqual(e[0].body.p.loading_date, BOOKING.loading_date);
   const s = await txt(o.p, 'successScreen'); assert(/تم تعديل الحجز #7/.test(s)); assert(!/undefined|null|Invalid/.test(s)); await o.done(); });
 
+// ───── الأخطاء: رسالة مفهومة + تسجيل ─────
+test('خطأ تقنى: التاجر يشوف رسالة مفهومة والتفاصيل تتسجل', async () => { const o = await open('hawa_booking.html', { user: CLIENT, mock: { bookings: MINE, 'rpc/client_cancel_booking': { __status: 500, body: { message: 'relation "x" does not exist' } } } });
+  assert(!/relation/.test(await o.p.evaluate(() => clErr('relation "x" does not exist')))); assert(/النت/.test(await o.p.evaluate(() => hwMsg(new TypeError('Failed to fetch'))))); assert.strictEqual(await o.p.evaluate(() => hwMsg(new Error('الميعاد اتملى'))), 'الميعاد اتملى');
+  await o.p.evaluate(() => doCancelBooking(77)); await until(() => o.sent('rpc/log_page_error').some(c => c.body.p.kind === 'http' && /relation/.test(c.body.p.msg)), 'الخطأ متسجلش'); await o.done(); });
+test('رفض عادى بالعربى مش بيتسجل كعطل، وخطأ الجافاسكريبت بيتسجل مرة واحدة', async () => { const o = await open('hawa_booking.html', { user: CLIENT, mock: { 'rpc/zz': { __status: 400, body: { message: 'الحجز مغلق' } } } });
+  await o.p.evaluate(async () => { await fetch(SB + '/rest/v1/rpc/zz', { method: 'POST' }); for (let i = 0; i < 3; i++) setTimeout(() => { throw new Error('boom'); }, 0); }); await o.p.waitForTimeout(400);
+  const s = o.sent('rpc/log_page_error').map(c => c.body.p); assert(!s.some(x => /zz/.test(x.src))); assert.strictEqual(s.filter(x => /boom/.test(x.msg)).length, 1); await o.done(); });
+
 // ───── 6) تسوية الحسابات ─────
 const sheet = async () => { const o = await open('hawa_admin.html'); await o.p.evaluate(() => { window.__save = null;
   const open1 = { id: 3, status: 'open', rev: 0, extras: [], rows: [{ d: '2026-12-01', in: '1000', out: '300', note: 'أ' }, { out: '=10*20', note: 'ب' }, { in: '500', out: '50', note: 'ج', x1: '5' }, { out: '7', note: 'د' }] };

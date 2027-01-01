@@ -23,6 +23,7 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>HAWA CO - حجز دور</title>
+<script src="hawa_err.js?v=1"></script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&display=swap');
@@ -719,7 +720,9 @@ async function clRowsFetch(fn, args){ const r=await fetch(`${SB}/rest/v1/rpc/${f
 // 🔐 خطة C: كتابة التاجر بتتم عبر RPC بتوكن جلسة (session_token) — الجلسة القديمة (من غير توكن) بتكمل بالطريقة القديمة لحد ما يعمل دخول تانى
 async function clRpc(fn, args){ const r=await fetch(`${SB}/rest/v1/rpc/${fn}`,{method:'POST',headers:{...HDR,'Content-Type':'application/json'},body:JSON.stringify({p_token:user.session_token||null, ...(args||{})})});
   const t=await r.text(); let j=null; try{ j=t?JSON.parse(t):null; }catch(e){} if(!r.ok) throw new Error((j&&(j.message||j.error))||('HTTP '+r.status)); return j; }
-function clErr(m, dflt){ m=String(m||''); const hit=m.match(/(?:PERMIT|CAPACITY|DUPLICATE)_[A-Z_]+:\s*(.+)$/); if(hit) return '⛔ '+hit[1].trim(); if(m==='session'){ try{ delete user.session_token; localStorage.setItem('hawa_user', JSON.stringify(user)); }catch(e){} return '⛔ الجلسة انتهت — سجّل الدخول تانى'; } if(/[\u0600-\u06FF]/.test(m)) return '⛔ '+m.replace(/^[A-Z_]+:\s*/,'').trim(); return dflt||('⛔ '+m); }
+// رسالة مفهومة بدل نص الخطأ التقنى: عربى من السيرفر ← زى ما هو، نت فاصل ← رسالة نت، غير كده ← رسالة عامة (والتفاصيل بتتسجل فى page_errors)
+function hwMsg(e, dflt){ const m=String((e&&e.message)||e||''); if(/[\u0600-\u06FF]/.test(m)) return m; if(/Failed to fetch|NetworkError|Load failed|network|timeout/i.test(m)) return '📶 النت ضعيف أو فاصل — اتأكد من النت وحاول تانى'; try{ if(m&&window.hwLogErr) hwLogErr('shown', m, ''); }catch(_){} return dflt||'حصلت مشكلة مؤقتة — حاول تانى، ولو اتكررت كلّم الإدارة'; }
+function clErr(m, dflt){ m=String(m||''); const hit=m.match(/(?:PERMIT|CAPACITY|DUPLICATE)_[A-Z_]+:\s*(.+)$/); if(hit) return '⛔ '+hit[1].trim(); if(m==='session'){ try{ delete user.session_token; localStorage.setItem('hawa_user', JSON.stringify(user)); }catch(e){} return '⛔ الجلسة انتهت — سجّل الدخول تانى'; } if(/[\u0600-\u06FF]/.test(m)) return '⛔ '+m.replace(/^[A-Z_]+:\s*/,'').trim(); if(/Failed to fetch|NetworkError|Load failed/i.test(m)) return hwMsg(m); return dflt||('⛔ '+hwMsg(m)); }
 function clHasTok(){ return !!(user && user.session_token); }
 // ↪️ الصفحة دى للدخول/التسجيل بس — أى عميل داخل يتحوّل لصفحة الحجز الحالية (فيها قواعد الأذونات الجديدة)
 function goBookingApp(delay){ try { sessionStorage.setItem('hw_unlocked_at', String(Date.now())); } catch(e){} setTimeout(function(){ location.replace('hawa_booking.html' + location.search + location.hash); }, delay||0); }
@@ -1219,7 +1222,7 @@ async function enrollViaTelegram(){
           } catch(e){
             console.error('[bio] DB save error:', e);
             bioLogFailure('cl_bio_enroll_failed', 'TgDbSaveFailed', e.message || 'DB save error', { tg_version: tgVer, tg_platform: platform });
-            showFallback('❌ فشل الحفظ فى السيرفر: ' + (e.message || 'error'));
+            showFallback('❌ البصمة ماتحفظتش: ' + hwMsg(e));
             cleanup(); resolve(false);
           }
         });
@@ -1485,7 +1488,7 @@ async function loadBiometrics(){
       </div>`;
     }).join('');
   } catch(e){
-    list.innerHTML = '<div style="color:#e88080;text-align:center;padding:20px;font-size:12px">❌ خطأ: ' + e.message + '</div>';
+    list.innerHTML = '<div style="color:#e88080;text-align:center;padding:20px;font-size:12px">❌ ' + hwMsg(e) + '</div>';
   }
 }
 
@@ -1736,7 +1739,7 @@ async function bioLoginNow(){
     } else if (e.message === 'cancelled') {
       msg = '⏱️ تم الإلغاء';
     } else {
-      msg = '❌ ' + (e.message || 'خطأ غير متوقع');
+      msg = '❌ ' + hwMsg(e);
     }
     showLockError(msg);
   } finally {
@@ -2217,7 +2220,7 @@ async function passwordLogin(){
     bioToast('✅ أهلاً ' + (user.name || 'بيك') + '!');
   } catch(e) {
     console.error('passwordLogin error:', e);
-    showLockError(e.message || 'خطأ غير متوقع');
+    showLockError(hwMsg(e));
   } finally {
     if (btn){ btn.disabled = false; btn.textContent = 'تسجيل الدخول'; }
   }

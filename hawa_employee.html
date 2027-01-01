@@ -269,7 +269,10 @@
   </div>
 </div>
 
+<script src="hawa_err.js?v=1"></script>
 <script>
+// رسالة مفهومة بدل نص الخطأ التقنى: عربى من السيرفر ← زى ما هو، نت فاصل ← رسالة نت، غير كده ← رسالة عامة (والتفاصيل بتتسجل فى page_errors)
+function hwMsg(e, dflt){ const m=String((e&&e.message)||e||''); if(/[\u0600-\u06FF]/.test(m)) return m; if(/Failed to fetch|NetworkError|Load failed|network|timeout/i.test(m)) return '📶 النت ضعيف أو فاصل — اتأكد من النت وحاول تانى'; try{ if(m&&window.hwLogErr) hwLogErr('shown', m, ''); }catch(_){} return dflt||'حصلت مشكلة مؤقتة — حاول تانى، ولو اتكررت كلّم الإدارة'; }
 const SB  = 'https://oqsowwtjutpjdypjpcum.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9xc293d3RqdXRwamR5cGpwY3VtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU0MzI5ODAsImV4cCI6MjA5MTAwODk4MH0.Dp-WXuV-fHBsv35xiO7LnkTDevxKE5CC2iEVGNmwnqQ';
 const HDR = {'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json'};
@@ -812,7 +815,7 @@ async function ciOpen(id, name){
   if (!SESSION_TOKEN){ needRelogin('محتاجين نسجّل دخولك من جديد علشان نظام النواقص'); return; }
   let j;
   try{ j = await rpcEmp('shortage_checkin_items', { p_booking_id: id }); }
-  catch(e){ if(/الجلسة/.test(e.message)) needRelogin(e.message); else alert('❌ '+e.message); return; }
+  catch(e){ if(/الجلسة/.test(e.message)) needRelogin(e.message); else alert('❌ '+hwMsg(e)); return; }
   if (!j || !j.ok){ alert('❌ ' + ((j && j.error) || 'مشكلة')); return; }
   if (!j.active){
     // النظام مش شغال على الحجز ده → الحضور العادى زى الأول
@@ -873,7 +876,7 @@ async function ciSave(){
     const docs = j.docs || [];
     ciClose();
     showInfo('✅','اتسجل الحضور', docs.length ? ('واتعمل مستند نواقص:\n' + docs.map(d => `${d.doc_no}: ${d.total} ${d.part} — ميعاده ${dayAr(d.due_date)}`).join('\n') + '\nوالتاجر هيوصله رسالة بالتفاصيل') : 'كله اتسلّم كامل — مفيش نواقص ✅');
-  }catch(e){ alert('❌ ' + e.message); }
+  }catch(e){ alert('❌ ' + hwMsg(e)); }
   btn.disabled = false; btn.textContent = '💾 حفظ الحضور';
 }
 
@@ -1089,7 +1092,7 @@ async function trPdf(btn, mode){
     const fname = 'HAWA_trader_' + (_tr.data.client.code || _tr.data.client.id) + '.pdf';
     if (mode === 'print') { pdf.autoPrint(); const url = pdf.output('bloburl'); if (win && !win.closed) win.location.href = url; else window.open(url, '_blank') || pdf.save(fname); }
     else pdf.save(fname);
-  }catch(e){ if (win && !win.closed) win.close(); alert('❌ ' + (e.message || e)); }
+  }catch(e){ if (win && !win.closed) win.close(); alert('❌ ' + hwMsg(e)); }
   finally { if (holder) holder.remove(); btn.disabled = false; btn.textContent = old; }
 }
 
@@ -1113,7 +1116,7 @@ async function shLoad(){
     const a = j.actor || {};
     document.getElementById('shInfo').textContent = `👷 ${a.name||''} — ${a.wh==='عام'?'كل المخازن':'مخزن '+a.wh} — بتسلّم: ${(a.parts||[]).join(' + ')}`;
     shRender();
-  }catch(e){ if(/الجلسة/.test(e.message)) needRelogin(e.message); list.innerHTML = '<div class="loading-state">❌ '+escH(e.message)+'</div>'; }
+  }catch(e){ if(/الجلسة/.test(e.message)) needRelogin(e.message); list.innerHTML = '<div class="loading-state">❌ '+escH(hwMsg(e))+'</div>'; }
 }
 function shRender(){
   const q = (document.getElementById('shQ').value || '').trim();
@@ -1177,7 +1180,7 @@ async function dlSave(){
     dlClose();
     showInfo('✅','اتسجل التسليم', `اتسلّم ${j.delivered}` + (j.remaining > 0 ? `\nالباقى ${j.remaining} — مستند جديد ${j.new_doc_no} ميعاده ${dayAr(j.new_due)}` : '\nالمستند اتقفل بالكامل') + '\nوالتاجر هيوصله رسالة');
     shLoad();
-  }catch(e){ alert('❌ ' + e.message); }
+  }catch(e){ alert('❌ ' + hwMsg(e)); }
   btn.disabled = false; btn.textContent = '💾 حفظ التسليم';
 }
 
